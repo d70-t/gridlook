@@ -29,6 +29,9 @@ vi.mock("three", async (importOriginal) => ({
     domElement = Object.assign(new EventTarget(), {
       ownerDocument: new EventTarget(),
       style: { touchAction: "" },
+      clientHeight: 600,
+      setPointerCapture() {},
+      releasePointerCapture() {},
       getRootNode() {
         return this.ownerDocument;
       },
@@ -52,6 +55,8 @@ const { ProjectionHelper, PROJECTION_TYPES } =
 const { EARTH_RADIUS_METERS, useGridCameraState } =
   await import("@/ui/grids/composables/useGridCameraState.ts");
 const { useGridScene } = await import("@/ui/grids/composables/useGridScene.ts");
+const { getGlobeView, globePointAt, roundBearing, setGlobeView } =
+  await import("@/lib/camera/globeCamera.ts");
 
 type TSceneSetupOptions = {
   alt?: string;
@@ -262,6 +267,355 @@ it.each(
     scope.stop();
   }
 );
+
+const CANVAS = { left: 0, top: 0, width: 800, height: 600 };
+
+/** A globe scene with a canvas, and the listeners it put on that canvas. */
+function setupGlobeDrag() {
+  vi.mocked(useEventListener).mockClear();
+  const setup = setupRegionalScene();
+  setup.grid.canvas.value = {
+    getBoundingClientRect: () => CANVAS,
+  } as HTMLCanvasElement;
+  const fire = (type: string, event: object = {}) =>
+    (
+      vi
+        .mocked(useEventListener)
+        .mock.calls.find((args) => args[1] === type)!
+        .at(2) as (event: object) => void
+    )(event);
+  let timeStamp = 0;
+  let pointer = { clientX: 0, clientY: 0 };
+  const cursor = () =>
+    new THREE.Vector2(
+      (pointer.clientX / CANVAS.width) * 2 - 1,
+      1 - (pointer.clientY / CANVAS.height) * 2
+    );
+  const press = (clientX: number, clientY: number) => {
+    pointer = { clientX, clientY };
+    fire("pointerdown", { pointerId: 1, button: 0, timeStamp, ...pointer });
+    fire("mousedown");
+  };
+  /** A frame, then the pointer `dx`, `dy` further on. */
+  const move = async (dx: number, dy: number, shiftKey = false) => {
+    await vi.advanceTimersByTimeAsync(16);
+    timeStamp += 16;
+    pointer = { clientX: pointer.clientX + dx, clientY: pointer.clientY + dy };
+    fire("pointermove", { pointerId: 1, timeStamp, shiftKey, ...pointer });
+  };
+  const release = (heldFor = 4) => {
+    timeStamp += heldFor;
+    fire("pointerup", { pointerId: 1, timeStamp });
+    fire("mouseup");
+  };
+  return {
+    ...setup,
+    fire,
+    cursor,
+    pointer: () => pointer,
+    press,
+    move,
+    release,
+  };
+}
+
+it("drags the globe by the point under the pointer, across a pole", async () => {
+  const { grid, scope, camera, cursor, press, move, release } =
+    setupGlobeDrag();
+  setGlobeView(camera, { lat: -86, lon: 30, bearing: 140 }, 4);
+  grid.redraw();
+  press(500, 350);
+  const grabbed = globePointAt(camera, cursor())!;
+  const pole = new THREE.Vector3(0, 0, -1);
+  let nearest = camera.position.angleTo(pole);
+  for (let step = 0; step < 30; step++) {
+    await move(-9, 7);
+    expect(globePointAt(camera, cursor())!.distanceTo(grabbed)).toBeLessThan(
+      1e-9
+    );
+    nearest = Math.min(nearest, camera.position.angleTo(pole));
+  }
+  await vi.advanceTimersByTimeAsync(16);
+  expect(globePointAt(camera, cursor())!.distanceTo(grabbed)).toBeLessThan(
+    1e-9
+  );
+  // the camera went past the pole and on, and nothing put north back up
+  expect(nearest).toBeLessThan(0.02);
+  expect(camera.position.angleTo(pole)).toBeGreaterThan(0.05);
+  expect(camera.position.length()).toBeCloseTo(4, 12);
+  expect(roundBearing(getGlobeView(camera).bearing)).not.toBe(0);
+  release(200);
+  scope.stop();
+});
+
+// eslint-disable-next-line max-lines-per-function
+it("glides on from a flick to a camera at rest, and not from a pointer held still", async () => {
+  const { grid, scope, camera, fire, press, move, release } = setupGlobeDrag();
+  const store = useGlobeControlStore();
+  const flick = async () => {
+    setGlobeView(camera, { lat: 70, lon: 30, bearing: 140 }, 4);
+    grid.redraw();
+    press(500, 350);
+    for (let step = 0; step < 12; step++) {
+      await move(9, -7);
+    }
+  };
+  const turnOver = async (milliseconds: number) => {
+    const before = camera.position.clone();
+    await vi.advanceTimersByTimeAsync(milliseconds);
+    return before.angleTo(camera.position);
+  };
+
+  await flick();
+  release();
+  expect(await turnOver(160)).toBeGreaterThan(0.01);
+  expect(camera.position.length()).toBeCloseTo(4, 12);
+  await vi.advanceTimersByTimeAsync(5000);
+  // at rest: the loop has stopped, and frames drawn later publish no new view
+  expect(vi.getTimerCount()).toBe(0);
+  const position = camera.position.clone();
+  const footprint = store.viewFootprint;
+  expect(footprint).not.toBeNull();
+  for (let frame = 0; frame < 5; frame++) {
+    grid.redraw();
+    await vi.advanceTimersByTimeAsync(250);
+  }
+  expect(camera.position.distanceTo(position)).toBeLessThan(1e-12);
+  expect(store.viewFootprint).toBe(footprint);
+
+  await flick();
+  release(200);
+  expect(await turnOver(160)).toBeLessThan(1e-12);
+
+  // a wheel step, a press and the rotation switched on each end a glide
+  for (const stop of [
+    () => fire("wheel"),
+    () => fire("mousedown"),
+    () => grid.toggleRotate(),
+  ]) {
+    await flick();
+    release();
+    expect(await turnOver(32)).toBeGreaterThan(0.001);
+    stop();
+    if (store.isRotating) {
+      // what is left is the rotation, about the globe's axis
+      const { lat, bearing } = getGlobeView(camera);
+      expect(await turnOver(160)).toBeGreaterThan(0.001);
+      expect(getGlobeView(camera).lat).toBeCloseTo(lat, 9);
+      expect(getGlobeView(camera).bearing).toBeCloseTo(bearing, 9);
+      grid.toggleRotate();
+    } else {
+      expect(await turnOver(160)).toBeLessThan(1e-12);
+    }
+    fire("mouseup");
+  }
+  scope.stop();
+});
+
+it("never glides further than the drag was fast, whichever way the camera is turned", async () => {
+  const { grid, scope, camera, press, move, release } = setupGlobeDrag();
+  try {
+    let flicks = 0;
+    for (const lat of [-90, 0, 45]) {
+      for (const lon of [-180, 120]) {
+        // (0, 121, 120) is a view whose camera quaternion changes sign in the drag
+        for (const view of [
+          { lat, lon, bearing: 0 },
+          { lat, lon: lon + 1, bearing: 120 },
+          { lat, lon, bearing: 240 },
+        ]) {
+          setGlobeView(camera, view, 4);
+          grid.redraw();
+          press(400, 300);
+          const start = camera.quaternion.clone();
+          for (let step = 0; step < 12; step++) {
+            await move(6, -4);
+          }
+          const dragged = camera.quaternion.clone();
+          release();
+          await vi.advanceTimersByTimeAsync(3000);
+          const drag = start.angleTo(dragged);
+          const glide = dragged.angleTo(camera.quaternion);
+          expect(drag).toBeGreaterThan(0.04);
+          // 12 frames at a steady rate leave 7.3 frames of it to glide on by
+          expect(glide / drag).toBeGreaterThan(0.5);
+          expect(glide / drag).toBeLessThan(0.7);
+          flicks++;
+        }
+      }
+    }
+    expect(flicks).toBe(18);
+  } finally {
+    scope.stop();
+  }
+});
+
+// eslint-disable-next-line max-lines-per-function
+it("twists the view on a shift drag and takes hold again without it", async () => {
+  const { grid, scope, camera, cursor, pointer, press, move, release } =
+    setupGlobeDrag();
+  setGlobeView(camera, { lat: -75, lon: -62, bearing: 30 }, 4);
+  grid.redraw();
+  const position = camera.position.clone();
+  press(500, 350);
+  // a plain flick first: the shift drag must not leave its glide pending
+  for (let step = 0; step < 6; step++) {
+    await move(9, -7);
+  }
+  const { lat, lon, bearing } = getGlobeView(camera);
+  // a first shift move lets go of the globe; then the pointer goes a sixth
+  // of a turn round the centre of the canvas, and what is under it with it
+  await move(0, 0, true);
+  const under = globePointAt(camera, cursor())!;
+  const centre = { x: CANVAS.width / 2, y: CANVAS.height / 2 };
+  const radius = Math.hypot(
+    pointer().clientX - centre.x,
+    pointer().clientY - centre.y
+  );
+  const start = Math.atan2(
+    pointer().clientY - centre.y,
+    pointer().clientX - centre.x
+  );
+  for (let step = 1; step <= 8; step++) {
+    const angle = start + (step * Math.PI) / 24;
+    await move(
+      centre.x + radius * Math.cos(angle) - pointer().clientX,
+      centre.y + radius * Math.sin(angle) - pointer().clientY,
+      true
+    );
+    expect(globePointAt(camera, cursor())!.distanceTo(under)).toBeLessThan(
+      1e-9
+    );
+  }
+  // the pointer went clockwise on screen, so the view turned anticlockwise
+  // under it and the bearing fell by that sixth of a turn
+  expect(getGlobeView(camera).bearing).toBeCloseTo((bearing + 300) % 360, 6);
+  // straight towards the centre turns nothing
+  const twisted = camera.quaternion.clone();
+  await move(
+    (centre.x - pointer().clientX) / 2,
+    (centre.y - pointer().clientY) / 2,
+    true
+  );
+  expect(camera.quaternion.angleTo(twisted)).toBeLessThan(1e-9);
+  expect(getGlobeView(camera).lat).toBeCloseTo(lat, 9);
+  expect(getGlobeView(camera).lon).toBeCloseTo(lon, 9);
+  expect(camera.position.length()).toBeCloseTo(4, 12);
+  expect(camera.position.angleTo(position)).toBeGreaterThan(0.01);
+
+  // shift let go: that move takes hold and turns nothing, the next ones grab
+  const turned = camera.quaternion.clone();
+  await move(-5, 3);
+  expect(camera.quaternion.angleTo(turned)).toBeLessThan(1e-7);
+  const grabbed = globePointAt(camera, cursor())!;
+  await move(-9, 6);
+  expect(globePointAt(camera, cursor())!.distanceTo(grabbed)).toBeLessThan(
+    1e-9
+  );
+  expect(camera.quaternion.angleTo(turned)).toBeGreaterThan(1e-3);
+
+  // released from a shift drag, nothing glides
+  await move(10, 0, true);
+  const released = camera.quaternion.clone();
+  release();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(camera.quaternion.angleTo(released)).toBeLessThan(1e-7);
+  scope.stop();
+});
+
+// eslint-disable-next-line max-lines-per-function
+it("goes back to the grab with the finger a pinch leaves down", async () => {
+  const { grid, scope, camera, fire } = setupGlobeDrag();
+  const canvas = grid.getRenderer()!.domElement;
+  let timeStamp = 0;
+  /** A touch event, to the scene's listeners and to OrbitControls' own. */
+  const touch = (type: string, pointerId: number, x: number, y: number) => {
+    const event = Object.assign(new Event(type), {
+      pointerId,
+      pointerType: "touch",
+      button: 0,
+      clientX: x,
+      clientY: y,
+      pageX: x,
+      pageY: y,
+    });
+    Object.defineProperty(event, "timeStamp", { value: (timeStamp += 100) });
+    fire(type, event);
+    (type === "pointerdown" ? canvas : canvas.ownerDocument).dispatchEvent(
+      event
+    );
+  };
+  const cursorAt = (x: number, y: number) =>
+    new THREE.Vector2((x / CANVAS.width) * 2 - 1, 1 - (y / CANVAS.height) * 2);
+  setGlobeView(camera, { lat: -80, lon: 30, bearing: 140 }, 4);
+  grid.redraw();
+
+  touch("pointerdown", 1, 300, 300);
+  touch("pointerdown", 2, 500, 300);
+  const below = camera.position.clone().normalize();
+  touch("pointermove", 2, 600, 300);
+  // a pinch: closer, about the centre of the view, and nothing grabbed
+  expect(camera.position.length()).toBeLessThan(3.9);
+  expect(camera.position.clone().normalize().distanceTo(below)).toBeLessThan(
+    1e-12
+  );
+  // the rotation waits for the pinch
+  grid.toggleRotate();
+  await vi.advanceTimersByTimeAsync(160);
+  expect(camera.position.clone().normalize().distanceTo(below)).toBeLessThan(
+    1e-12
+  );
+  grid.toggleRotate();
+
+  touch("pointerup", 2, 600, 300);
+  const altitude = camera.position.length();
+  const grabbed = globePointAt(camera, cursorAt(300, 300))!;
+  for (const x of [320, 350, 390]) {
+    touch("pointermove", 1, x, 310);
+    expect(
+      globePointAt(camera, cursorAt(x, 310))!.distanceTo(grabbed)
+    ).toBeLessThan(1e-9);
+    expect(camera.position.length()).toBeCloseTo(altitude, 12);
+  }
+
+  // the second finger back down: a pinch again, and no grab beside it
+  touch("pointerdown", 2, 500, 300);
+  const direction = camera.position.clone().normalize();
+  touch("pointermove", 1, 300, 310);
+  touch("pointermove", 2, 450, 300);
+  expect(camera.position.length()).not.toBeCloseTo(altitude, 3);
+  expect(
+    camera.position.clone().normalize().distanceTo(direction)
+  ).toBeLessThan(1e-12);
+  // and nothing glides when both are lifted
+  touch("pointerup", 1, 300, 310);
+  touch("pointerup", 2, 450, 300);
+  const lifted = camera.position.clone();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(camera.position.distanceTo(lifted)).toBeLessThan(1e-12);
+  scope.stop();
+});
+
+it("opens north up from a centre and from a preset", async () => {
+  const { grid, scope, camera, center } = setupGlobeDrag();
+  const roll = () => {
+    setGlobeView(camera, { bearing: 200 });
+    return roundBearing(getGlobeView(camera).bearing);
+  };
+  expect(roundBearing(getGlobeView(camera).bearing)).toBe(0);
+
+  expect(roll()).toBe(200);
+  center.value = { lat: 20, lon: 5 };
+  await vi.advanceTimersByTimeAsync(0);
+  expect(getGlobeView(camera).lat).toBeCloseTo(20, 9);
+  expect(roundBearing(getGlobeView(camera).bearing)).toBe(0);
+
+  expect(roll()).toBe(200);
+  grid.applyCameraPreset({ position: [0, 3, 0], quaternion: [0, 0, 0, 1] });
+  expect(getGlobeView(camera).lon).toBeCloseTo(90, 9);
+  expect(roundBearing(getGlobeView(camera).bearing)).toBe(0);
+  scope.stop();
+});
 
 afterEach(() => {
   unmounted.splice(0).forEach((callback) => callback());
