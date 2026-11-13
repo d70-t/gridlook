@@ -278,6 +278,7 @@ it.each(
 );
 
 const CANVAS = { left: 0, top: 0, width: 800, height: 600 };
+const LEFT_HELD = { pointerId: 1, buttons: 1 };
 
 /** A globe scene with a canvas, and the listeners it put on that canvas. */
 function setupGlobeDrag() {
@@ -310,7 +311,7 @@ function setupGlobeDrag() {
     await vi.advanceTimersByTimeAsync(16);
     timeStamp += 16;
     pointer = { clientX: pointer.clientX + dx, clientY: pointer.clientY + dy };
-    fire("pointermove", { pointerId: 1, timeStamp, shiftKey, ...pointer });
+    fire("pointermove", { ...LEFT_HELD, timeStamp, shiftKey, ...pointer });
   };
   const release = (heldFor = 4) => {
     timeStamp += heldFor;
@@ -507,6 +508,14 @@ it("twists the view on a shift drag and takes hold again without it", async () =
     true
   );
   expect(camera.quaternion.angleTo(twisted)).toBeLessThan(1e-9);
+  // nor does crossing the centre, where the angle flips by half a turn
+  await move(
+    centre.x + 3 - pointer().clientX,
+    centre.y - pointer().clientY,
+    true
+  );
+  await move(-6, 0, true);
+  expect(camera.quaternion.angleTo(twisted)).toBeLessThan(1e-9);
   expect(getGlobeView(camera).lat).toBeCloseTo(lat, 9);
   expect(getGlobeView(camera).lon).toBeCloseTo(lon, 9);
   expect(camera.position.length()).toBeCloseTo(4, 12);
@@ -529,6 +538,57 @@ it("twists the view on a shift drag and takes hold again without it", async () =
   release();
   await vi.advanceTimersByTimeAsync(500);
   expect(camera.quaternion.angleTo(released)).toBeLessThan(1e-7);
+  scope.stop();
+});
+
+it("grabs with a new touch after one whose release never arrived", () => {
+  const { grid, scope, camera, fire } = setupGlobeDrag();
+  setGlobeView(camera, { lat: 10, lon: 20, bearing: 0 }, 4);
+  grid.redraw();
+  const touch = (type: string, pointerId: number, clientX: number) =>
+    fire(type, {
+      pointerId,
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+      timeStamp: clientX,
+      clientX,
+      clientY: 300,
+    });
+  touch("pointerdown", 5, 300);
+  // no pointerup for 5; the next finger is the first of a new gesture
+  touch("pointerdown", 6, 400);
+  const before = camera.position.clone();
+  touch("pointermove", 6, 440);
+  expect(camera.position.angleTo(before)).toBeGreaterThan(1e-3);
+  touch("pointerup", 6, 440);
+  scope.stop();
+});
+
+it("lets go of the globe on a move with no button down, its release lost", () => {
+  const { grid, scope, camera, fire } = setupGlobeDrag();
+  setGlobeView(camera, { lat: 10, lon: 20, bearing: 0 }, 4);
+  grid.redraw();
+  const mouse = (type: string, clientX: number, buttons: number) =>
+    fire(type, {
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons,
+      timeStamp: clientX,
+      clientX,
+      clientY: 300,
+    });
+  mouse("pointerdown", 300, 1);
+  mouse("pointermove", 340, 1);
+  const dragged = camera.position.clone();
+  expect(dragged.angleTo(new THREE.Vector3(1, 0, 0))).toBeGreaterThan(1e-3);
+  // the button came up outside the window, the right one still down or not:
+  // what follows is a hover
+  mouse("pointermove", 380, 2);
+  mouse("pointermove", 420, 0);
+  expect(camera.position.distanceTo(dragged)).toBe(0);
   scope.stop();
 });
 

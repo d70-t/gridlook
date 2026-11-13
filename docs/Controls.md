@@ -47,7 +47,7 @@ Mouse behavior depends on the current projection.
 
 - Left drag takes hold of the globe: the place under the pointer stays under it, at every latitude and across the poles. Where the pointer is off the globe, the drag turns the globe with the pointer's movement
 - Released while moving, the globe glides on and comes to a stop
-- Shift + left drag twists the view about its centre instead: what is under the pointer goes round the centre with it. Nothing glides on after it
+- Shift + left drag twists the view about its centre instead: what is under the pointer goes round the centre with it, except right next to the centre, where nothing turns. Nothing glides on after it
 - Mouse wheel zooms towards the place under the cursor; towards the centre of the view where the cursor is off the globe
 
 Nothing keeps north up on the globe: dragging and zooming turn it freely. A compass in the lower right corner shows where north is. Clicking it, the `North` action or <kbd>n</kbd> turns the view about its centre until north is up again; straight above a pole, where every direction is south or north, until the prime meridian is down the screen (north pole) or up it (south pole), as on maps of the poles. Auto-rotation spins the globe about its axis whichever way up it is.
