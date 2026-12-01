@@ -536,7 +536,7 @@ export function createEquirectLayerMesh(
  * transparency is respected.
  */
 export function applyLayerStackPosition(
-  mesh: THREE.Mesh,
+  mesh: THREE.Mesh | THREE.Points,
   renderOrder: number,
   opacity = 1.0
 ): void {
