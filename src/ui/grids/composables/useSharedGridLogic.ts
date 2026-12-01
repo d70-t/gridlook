@@ -76,6 +76,7 @@ export function useSharedGridLogic() {
   let updateGraticules: TAsyncVoidFunction = async () => {};
   let syncTextureLayersOnReady: TAsyncVoidFunction = async () => {};
   let updateBasemapOnReady: TVoidFunction = () => {};
+  let updateGeoJsonLayersOnReady: TVoidFunction = () => {};
 
   const {
     canvas,
@@ -109,6 +110,7 @@ export function useSharedGridLogic() {
       updateGraticules();
       void syncTextureLayersOnReady();
       updateBasemapOnReady();
+      updateGeoJsonLayersOnReady();
     },
   });
 
@@ -116,6 +118,7 @@ export function useSharedGridLogic() {
     updateCoastlines: updateCoastlinesInternal,
     updateGraticules: updateGraticulesInternal,
     updateTextureLayers,
+    updateGeoJsonLayers,
     updateLayerProjectionUniforms,
     updateOverlayProjectionUniforms,
     updateBasemap,
@@ -133,6 +136,7 @@ export function useSharedGridLogic() {
   updateGraticules = updateGraticulesInternal;
   syncTextureLayersOnReady = () => updateTextureLayers();
   updateBasemapOnReady = () => updateBasemap();
+  updateGeoJsonLayersOnReady = updateGeoJsonLayers;
 
   // covers reordering, add/remove, visibility and mask-mode changes
   watch(
@@ -140,6 +144,7 @@ export function useSharedGridLogic() {
     () => {
       void updateTextureLayers();
       updateBasemap();
+      updateGeoJsonLayers();
       for (const cb of colormapChangeCallbacks) {
         cb();
       }
@@ -188,6 +193,7 @@ export function useSharedGridLogic() {
         void updateOverlayProjectionUniforms(true);
         void updateTextureLayers(true);
         updateBasemap(true);
+        updateGeoJsonLayers();
         configureCameraForProjection();
       } else if (centerChanged && projectionHelper.value.isFlat) {
         void updateOverlayProjectionUniforms();
