@@ -11,6 +11,7 @@ import {
 import { formatLayersParam, type TLayerUrlEntry } from "./layerUrlState.ts";
 import { useUrlParameterStore } from "./paramStore.ts";
 import {
+  GEOJSON_LAYER_STYLE_DEFAULTS,
   LAYER_KINDS,
   useGlobeControlStore,
   type TGlobeControlStoreKeys,
@@ -145,6 +146,17 @@ function getLayerUrlEntry(
         provider: store.selectedBasemap,
         options: store.basemapOptions,
       };
+    case LAYER_KINDS.GEOJSON:
+      // a layer from a file has no source others could load it from
+      return layer.geojsonSourceUrl
+        ? {
+            kind: LAYER_KINDS.GEOJSON,
+            visible,
+            opacity,
+            url: layer.geojsonSourceUrl,
+            style: layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS,
+          }
+        : undefined;
     default:
       // texture layers are stored locally and never written to the URL
       return undefined;

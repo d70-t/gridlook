@@ -1,0 +1,290 @@
+import type { FeatureCollection } from "geojson";
+import * as THREE from "three";
+import { beforeEach, expect, it, vi } from "vitest";
+import { computed, effectScope, ref } from "vue";
+
+import type { TProjectionType } from "@/lib/projection/projectionUtils.ts";
+
+vi.stubGlobal("localStorage", { getItem: () => null });
+
+const { createPinia, setActivePinia } = await import("pinia");
+const {
+  getGeoJsonLayerData,
+  getGeoJsonLayerDrawFailure,
+  pruneGeoJsonLayerData,
+  setGeoJsonLayerData,
+} = await import("@/lib/layers/geojsonLayerData.ts");
+const { ProjectionHelper, PROJECTION_TYPES } =
+  await import("@/lib/projection/projectionUtils.ts");
+const { availableColormaps } = await import("@/lib/shaders/colormapShaders.ts");
+const { createGeoJsonLayer, useGlobeControlStore } =
+  await import("@/store/store.ts");
+const { useGridOverlays } =
+  await import("@/ui/grids/composables/useGridOverlays.ts");
+
+// one feature of every kind of geometry, with a value to colour by
+const mixed: FeatureCollection = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      properties: { value: 1 },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+        ],
+      },
+    },
+    {
+      type: "Feature",
+      properties: { value: 3 },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+    },
+    {
+      type: "Feature",
+      properties: { value: 5 },
+      geometry: { type: "Point", coordinates: [2, 2] },
+    },
+    {
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Point", coordinates: [3, 3] },
+    },
+  ],
+};
+
+const points: FeatureCollection = {
+  type: "FeatureCollection",
+  features: [mixed.features[2]],
+};
+
+type TPart = {
+  material: THREE.ShaderMaterial;
+  geometry: THREE.BufferGeometry;
+  renderOrder: number;
+};
+
+function setup() {
+  const store = useGlobeControlStore();
+  const scene = new THREE.Scene();
+  const projection = ref<TProjectionType>(
+    PROJECTION_TYPES.NEARSIDE_PERSPECTIVE
+  );
+  const scope = effectScope();
+  const overlays = scope.run(() =>
+    useGridOverlays({
+      projectionHelper: computed(
+        () => new ProjectionHelper(projection.value, { lat: 0, lon: 0 })
+      ),
+      showCoastLines: ref(false),
+      showGraticules: ref(false),
+      getScene: () => scene,
+      getCamera: () => undefined,
+      getRenderer: () => undefined,
+      redraw: vi.fn(),
+    })
+  )!;
+  const group = (id: string) => scene.getObjectByName(`geoJsonLayer:${id}`);
+  const part = (
+    id: string,
+    type: typeof THREE.Mesh | typeof THREE.LineSegments | typeof THREE.Points
+  ) =>
+    group(id)?.children.find((child) => child instanceof type) as unknown as
+      TPart | undefined;
+  return { store, scene, projection, scope, overlays, group, part };
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  pruneGeoJsonLayerData([]);
+});
+
+it("draws a GeoJSON layer as fills, lines and points, styled from its entry", () => {
+  const { store, overlays, group, part, scope } = setup();
+  setGeoJsonLayerData("mixed", mixed);
+  store.addGeoJsonLayer(createGeoJsonLayer("mixed", "mixed.geojson"));
+  // still downloading: nothing to draw yet
+  store.addGeoJsonLayer(createGeoJsonLayer("pending", "pending.geojson"));
+  overlays.updateGeoJsonLayers();
+
+  expect(group("pending")).toBeUndefined();
+  expect(group("mixed")!.children).toHaveLength(3);
+  const fill = part("mixed", THREE.Mesh)!;
+  const lines = part("mixed", THREE.LineSegments)!;
+  const dots = part("mixed", THREE.Points)!;
+  expect(fill.material.uniforms.fillColor.value.getHexString()).toBe("3388ff");
+  expect(fill.material.uniforms.fillOpacity.value).toBe(0.35);
+  expect(lines.material.uniforms.lineColor.value.getHexString()).toBe("88ccff");
+  expect(dots.material.uniforms.useFixedColor.value).toBe(true);
+  expect(dots.material.uniforms.fixedColor.value.getHexString()).toBe("3388ff");
+  expect(dots.material.uniforms.opacity.value).toBe(0.35);
+  expect(dots.material.uniforms.basePointSize.value).toBe(6);
+  expect(dots.material.uniforms.maxPointSize.value).toBe(6);
+  // the polygon outline and the line: both are stroked
+  expect(lines.geometry.getAttribute("position").count).toBeGreaterThan(2);
+  expect(dots.geometry.getAttribute("position").count).toBe(2);
+  // above the grid: fills, then lines, then points
+  expect(fill.renderOrder).toBeLessThan(lines.renderOrder);
+  expect(lines.renderOrder).toBeLessThan(dots.renderOrder);
+  expect(fill.renderOrder).toBeGreaterThan(10);
+  // the globe hides its far side
+  expect(fill.material.depthTest).toBe(true);
+  expect(dots.material.depthTest).toBe(true);
+
+  store.updateGeoJsonLayerStyle("mixed", {
+    fillColor: "#ff0000",
+    strokeColor: "#00ff00",
+    pointSize: 12,
+  });
+  store.updateLayerOpacity("mixed", 0.8);
+  store.moveLayer("mixed", store.layerStack.length);
+  overlays.updateGeoJsonLayers();
+  // styling never rebuilds the geometry
+  expect(part("mixed", THREE.Mesh)).toBe(fill);
+  expect(fill.material.uniforms.fillColor.value.getHexString()).toBe("ff0000");
+  expect(fill.material.uniforms.fillOpacity.value).toBe(0.8);
+  expect(lines.material.uniforms.lineColor.value.getHexString()).toBe("00ff00");
+  expect(dots.material.uniforms.fixedColor.value.getHexString()).toBe("ff0000");
+  expect(dots.material.uniforms.opacity.value).toBe(0.8);
+  expect(dots.material.uniforms.basePointSize.value).toBe(12);
+  // below the grid the layer draws before it, in the opaque pass
+  expect(dots.renderOrder).toBeLessThan(0);
+  expect(fill.material.transparent).toBe(false);
+  scope.stop();
+});
+
+it("colours fills and points by a property, keeping lines as they are", () => {
+  const { store, overlays, part, scope } = setup();
+  setGeoJsonLayerData("mixed", mixed);
+  store.addGeoJsonLayer(createGeoJsonLayer("mixed", "mixed.geojson"));
+  store.updateGeoJsonLayerStyle("mixed", {
+    colorBy: "value",
+    colormap: "turbo",
+  });
+  overlays.updateGeoJsonLayers();
+
+  const fill = part("mixed", THREE.Mesh)!;
+  const dots = part("mixed", THREE.Points)!;
+  expect(fill.material.uniforms.useChoropleth.value).toBe(1);
+  expect(fill.material.uniforms.colormap.value).toBe(availableColormaps.turbo);
+  expect(fill.geometry.getAttribute("featureValue").getX(0)).toBe(1);
+  // the range of all features: 1 to 5
+  expect(fill.material.uniforms.scaleFactor.value).toBeCloseTo(0.25);
+  expect(dots.material.uniforms.colormap.value).toBe(availableColormaps.turbo);
+  expect(dots.material.uniforms.scaleFactor.value).toBeCloseTo(0.25);
+  expect(dots.material.uniforms.addOffset.value).toBeCloseTo(-0.25);
+  const values = dots.geometry.getAttribute("data_value");
+  expect(values.getX(0)).toBe(5);
+  // a point without the property keeps the fill colour
+  expect(values.getX(1)).toBeNaN();
+
+  store.updateGeoJsonLayerStyle("mixed", { rangeLow: 0, rangeHigh: 10 });
+  overlays.updateGeoJsonLayers();
+  expect(dots.material.uniforms.scaleFactor.value).toBeCloseTo(0.1);
+
+  store.updateGeoJsonLayerStyle("mixed", { colorBy: undefined });
+  overlays.updateGeoJsonLayers();
+  expect(fill.material.uniforms.useChoropleth.value).toBe(0);
+  expect(values.getX(0)).toBeNaN();
+  scope.stop();
+});
+
+it("follows the projection without rebuilding", () => {
+  const { store, overlays, part, projection, scope } = setup();
+  setGeoJsonLayerData("mixed", mixed);
+  store.addGeoJsonLayer(createGeoJsonLayer("mixed", "mixed.geojson"));
+  overlays.updateGeoJsonLayers();
+  const fill = part("mixed", THREE.Mesh)!;
+  const dots = part("mixed", THREE.Points)!;
+  const globeType = dots.material.uniforms.projectionType.value;
+  expect(dots.material.uniforms.projectionRadius.value).toBeGreaterThan(1);
+
+  for (const type of Object.values(PROJECTION_TYPES)) {
+    projection.value = type;
+    overlays.updateGeoJsonLayers();
+    const isGlobe = type === PROJECTION_TYPES.NEARSIDE_PERSPECTIVE;
+    for (const object of [fill, dots, part("mixed", THREE.LineSegments)!]) {
+      const { uniforms } = object.material;
+      expect(uniforms.projectionType.value === globeType).toBe(isGlobe);
+      expect(uniforms.projectionRadius.value === 1).toBe(!isGlobe);
+    }
+    // a flat map has no far side to hide
+    expect(fill.material.depthTest).toBe(isGlobe);
+    expect(dots.material.depthTest).toBe(isGlobe);
+  }
+  expect(part("mixed", THREE.Mesh)).toBe(fill);
+  scope.stop();
+});
+
+it("builds a layer when it is first shown, hides it and disposes of it", () => {
+  const { store, scene, overlays, group, part, scope } = setup();
+  setGeoJsonLayerData("points", points);
+  store.addGeoJsonLayer(
+    createGeoJsonLayer("points", "points.geojson", { visible: false })
+  );
+  overlays.updateGeoJsonLayers();
+  expect(group("points")).toBeUndefined();
+
+  store.toggleLayerVisibility("points");
+  overlays.updateGeoJsonLayers();
+  // only the kinds of geometry the collection has
+  expect(group("points")!.children).toHaveLength(1);
+  const dots = part("points", THREE.Points)!;
+  const disposed = vi.spyOn(dots.geometry, "dispose");
+
+  store.toggleLayerVisibility("points");
+  overlays.updateGeoJsonLayers();
+  expect(group("points")!.visible).toBe(false);
+
+  store.removeLayer("points");
+  overlays.updateGeoJsonLayers();
+  expect(scene.children).toHaveLength(0);
+  expect(disposed).toHaveBeenCalled();
+  scope.stop();
+});
+
+it("marks a layer that cannot be drawn as failed and leaves it alone", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { store, overlays, group, scope } = setup();
+  setGeoJsonLayerData("broken", {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [1, 2, 3, 4] as unknown as number[][][],
+        },
+      },
+    ],
+  });
+  store.addGeoJsonLayer(createGeoJsonLayer("broken", "broken.geojson"));
+  overlays.updateGeoJsonLayers();
+
+  expect(group("broken")).toBeUndefined();
+  // kept, with the reason and without its data, so it is not tried again
+  const layer = store.layerStack.find((entry) => entry.id === "broken");
+  expect(layer?.geojsonError).toEqual({
+    message: expect.any(String),
+    canRetry: false,
+  });
+  expect(getGeoJsonLayerData("broken")).toBeUndefined();
+  expect(getGeoJsonLayerDrawFailure("broken")).toEqual(expect.any(String));
+  overlays.updateGeoJsonLayers();
+  expect(console.error).toHaveBeenCalledTimes(1);
+  vi.restoreAllMocks();
+  scope.stop();
+});

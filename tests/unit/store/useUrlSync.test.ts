@@ -4,8 +4,11 @@ import { effectScope, nextTick } from "vue";
 vi.stubGlobal("localStorage", { getItem: () => null });
 
 const { createPinia, setActivePinia } = await import("pinia");
-const { useGlobeControlStore } = await import("@/store/store.ts");
+const { createGeoJsonLayer, useGlobeControlStore } =
+  await import("@/store/store.ts");
 const { useUrlSync } = await import("@/store/useUrlSync.ts");
+const { formatLayersParam, parseLayersParam } =
+  await import("@/store/layerUrlState.ts");
 
 it("writes the layer stack and drops the legacy mask parameters", async () => {
   vi.useFakeTimers();
@@ -137,5 +140,76 @@ it("keeps a negative dimension index while it still matches the slider", async (
   } finally {
     scope.stop();
     vi.unstubAllGlobals();
+  }
+});
+
+// useUrlSync on a stubbed location, with the `layers` parameter as
+// HashGlobeView reads it back
+function startLayerSync() {
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  setActivePinia(createPinia());
+  const location = { pathname: "/", hash: "#https://example.test/data.zarr" };
+  vi.stubGlobal("location", location);
+  vi.stubGlobal("window", { location });
+  vi.stubGlobal("document", { location });
+  vi.stubGlobal("history", {
+    replaceState: (_state: unknown, _title: string, url: string) => {
+      location.hash = url.slice(url.indexOf("#"));
+    },
+  });
+  const store = useGlobeControlStore();
+  const scope = effectScope();
+  scope.run(useUrlSync);
+  const flush = async () => {
+    await nextTick();
+    vi.advanceTimersByTime(100);
+  };
+  const layersInHash = () =>
+    new URLSearchParams(
+      location.hash.substring(1).split("::").slice(1).join("&")
+    ).get("layers");
+  return { store, scope, flush, layersInHash };
+}
+
+it("writes GeoJSON layers with a URL, at their place in the stack", async () => {
+  vi.useFakeTimers();
+  const { store, scope, flush, layersInHash } = startLayerSync();
+  try {
+    // a layer from a file has no source to share
+    store.addGeoJsonLayer(createGeoJsonLayer("local", "local.geojson"));
+    await flush();
+    expect(window.location.hash).not.toContain("layers");
+
+    const url = "https://example.test/wfs?a=1,2;b::c&d=e";
+    store.addGeoJsonLayer(
+      createGeoJsonLayer("remote", "wfs", { geojsonSourceUrl: url })
+    );
+    store.moveLayer("remote", 2);
+    await flush();
+    const written = layersInHash();
+    expect(written).toBe(
+      "coastlines;geojson,1,0.35,https~3A~2F~2Fexample.test~2Fwfs~3Fa~3D1~2C2~3Bb~3A~3Ac~26d~3De;grid"
+    );
+    expect(parseLayersParam(written!)[1]).toMatchObject({ url });
+
+    store.updateGeoJsonLayerStyle("remote", { colorBy: "area", rangeHigh: 5 });
+    store.toggleLayerVisibility("remote");
+    await flush();
+    expect(layersInHash()).toContain(
+      "~3De,3388ff,88ccff,6,area,viridis,,5;grid"
+    );
+    expect(layersInHash()).toContain("geojson,0,0.35,");
+    // writing the parameter again from what was read changes nothing
+    expect(formatLayersParam(parseLayersParam(layersInHash()!))).toBe(
+      layersInHash()
+    );
+
+    store.removeLayer("remote");
+    await flush();
+    expect(window.location.hash).not.toContain("layers");
+  } finally {
+    scope.stop();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   }
 });

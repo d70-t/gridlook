@@ -164,4 +164,4 @@ function geojson2gpuLineSegmentsGeometry(
   return geometry;
 }
 
-export { geojson2gpuLineSegmentsGeometry };
+export { geojson2gpuLineSegmentsGeometry, unwrapLongitude };

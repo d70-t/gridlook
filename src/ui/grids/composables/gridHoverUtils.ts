@@ -1,5 +1,7 @@
 import { onBeforeUnmount, shallowRef, watch, type ShallowRef } from "vue";
 
+import { updateHoveredGeoJsonFeature } from "./geoJsonHover.ts";
+
 import {
   HOVERED_GRID_POINT_STATUS,
   useGlobeControlStore,
@@ -53,6 +55,7 @@ export function useGridHoverLookup(
   const stopWatch = watch(
     [hoveredGeoPoint, lookupRef] as const,
     ([point, currentLookup]) => {
+      updateHoveredGeoJsonFeature(store, point);
       if (!point || !currentLookup) {
         store.clearHoveredGridPoint();
         return;
@@ -75,6 +78,7 @@ export function useGridHoverLookup(
   onBeforeUnmount(() => {
     stopWatch();
     store.clearHoveredGridPoint();
+    updateHoveredGeoJsonFeature(store, null);
   });
 
   return {
