@@ -123,7 +123,11 @@ it("scales accumulated keyboard zoom and preserves flat projection zoom", () => 
 const VIEW = { left: 10, top: 20, width: 800, height: 600 };
 
 /** Controls as the scene sets them up, with a canvas rectangle to aim at. */
-function controlsFor(camera: PerspectiveCamera, flat = false) {
+function controlsFor(
+  camera: PerspectiveCamera,
+  flat = false,
+  northLocked = false
+) {
   const orbitControls: OrbitControls = new OrbitControls(camera);
   const controls = orbitControls as CustomOrbitControls;
   controls.domElement = {
@@ -131,7 +135,11 @@ function controlsFor(camera: PerspectiveCamera, flat = false) {
   } as HTMLElement;
   controls.minDistance = flat ? 0.001 : 1.0002;
   controls.enableRotate = false;
-  useSurfaceZoom(controls, () => flat);
+  useSurfaceZoom(
+    controls,
+    () => flat,
+    () => northLocked
+  );
   if (flat) {
     // the app's controls keep the frame of the globe camera they began with
     camera.up.set(0, 1, 0);
@@ -148,10 +156,10 @@ function newCamera() {
   return camera;
 }
 
-function globeAt(view: TGlobeView, distance: number) {
+function globeAt(view: TGlobeView, distance: number, locked = false) {
   const camera = newCamera();
   camera.position.set(30, 0, 0);
-  const controls = controlsFor(camera);
+  const controls = controlsFor(camera, false, locked);
   setGlobeView(camera, view, distance);
   controls.update();
   return { camera, controls };
@@ -453,4 +461,89 @@ it("holds a dragged point through a wheel step under the pointer", () => {
     expect(ratio).toBeGreaterThan(0.8);
     expect(ratio).toBeLessThan(1.25);
   }
+});
+
+/** How far a bearing is from another, the shorter way round, in degrees. */
+function bearingOff(bearing: number, from: number) {
+  return Math.abs(((bearing - from + 540) % 360) - 180);
+}
+
+it("keeps a locked view north up through a wheel step, the point under the cursor", () => {
+  let anchored = 0;
+  let stopped = 0;
+  for (const place of PLACES) {
+    for (const distance of [16, 4, 1.5, 1.01, CAMERA_FLOOR]) {
+      for (let x = -0.9; x < 1; x += 0.45) {
+        for (let y = -0.9; y < 1; y += 0.45) {
+          for (const deltaY of [-100, 100]) {
+            const view = { ...place, bearing: 0 };
+            const { camera, controls } = globeAt(view, distance, true);
+            const anchor = globePointUnder(camera, [x, y]);
+            wheel(controls, [x, y], deltaY);
+            const plain = globeAt(view, distance);
+            centreZoom(plain.controls, deltaY);
+
+            expect(camera.position.length()).toBeCloseTo(
+              plain.camera.position.length(),
+              12
+            );
+            const seen = getGlobeView(camera);
+            expect(bearingOff(seen.bearing, 0)).toBeLessThan(1e-6);
+            const under = globePointUnder(camera, [x, y]);
+            if (anchor && under && under.distanceTo(anchor) < 1e-9) {
+              anchored++;
+              continue;
+            }
+            // Beside the globe, and next to a pole, where the place could be
+            // kept under the cursor only by a turn out of proportion: the
+            // zoom is towards the centre, and turns nothing.
+            stopped++;
+            expect(
+              camera.quaternion.angleTo(plain.camera.quaternion)
+            ).toBeLessThan(1e-9);
+            // which leaves the views close above the lower latitudes alone
+            expect(
+              anchor && under && Math.abs(place.lat) < 70 && distance <= 4
+            ).toBeFalsy();
+          }
+        }
+      }
+    }
+  }
+  expect(anchored).toBeGreaterThan(800);
+  expect(stopped).toBeGreaterThan(10);
+});
+
+it("steps a locked view in latitude and longitude with the arrow keys", () => {
+  // from a view with east up: the first step turns north up
+  const { camera, controls } = globeAt({ lat: 30, lon: 20, bearing: 90 }, 4);
+  const press = (key: string) => {
+    handleKeyDown(
+      { key, preventDefault() {} } as KeyboardEvent,
+      controls,
+      false,
+      true
+    );
+    controls.update();
+    return getGlobeView(camera);
+  };
+  const step = 0.025 * (180 / Math.PI);
+  let view = press("ArrowUp");
+  expect(view.lat).toBeCloseTo(30 + step, 9);
+  expect(view.lon).toBeCloseTo(20, 9);
+  expect(bearingOff(view.bearing, 0)).toBeLessThan(1e-6);
+  view = press("ArrowRight");
+  expect(view.lat).toBeCloseTo(30 + step, 9);
+  expect(view.lon).toBeCloseTo(20 + step, 9);
+  press("ArrowDown");
+  view = press("ArrowLeft");
+  expect(view.lat).toBeCloseTo(30, 9);
+  expect(view.lon).toBeCloseTo(20, 9);
+  // and no further than the pole
+  for (let key = 0; key < 50; key++) {
+    view = press("ArrowUp");
+    expect(bearingOff(view.bearing, 0)).toBeLessThan(1e-6);
+  }
+  expect(view.lat).toBeCloseTo(90, 6);
+  expect(view.lon).toBeCloseTo(20, 6);
 });

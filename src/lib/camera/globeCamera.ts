@@ -1,4 +1,5 @@
 import {
+  MathUtils,
   Quaternion,
   Raycaster,
   Sphere,
@@ -13,7 +14,9 @@ import { getVisibleVerticalSpan } from "./cameraSettings.ts";
 /*
  * The globe camera is a rigid rotation about the globe's centre plus an
  * altitude: every move turns its position and its up vector together and
- * then looks at the centre. Nothing keeps north up.
+ * then looks at the centre. Nothing keeps north up, unless a move is told
+ * that the view is locked north up: it then keeps north up and stops at the
+ * poles instead of crossing them.
  */
 
 /** The point below a globe camera and which way up it is seen, in degrees. */
@@ -115,8 +118,36 @@ function turnGlobe(camera: Camera, turn: Quaternion) {
   camera.lookAt(CENTRE);
 }
 
-/** Turn the camera about `turn`, by its length in radians. */
-export function turnGlobeBy(camera: Camera, turn: Vector3) {
+/**
+ * Move a camera locked north up north and east by angles in radians, as far
+ * as the poles: the same step of longitude at every latitude, as
+ * OrbitControls took it.
+ */
+function moveGlobeNorthUp(camera: Camera, north: number, east: number) {
+  const { lat, lon } = getGlobeView(camera);
+  setGlobeView(camera, {
+    lat: MathUtils.clamp(lat + north / RADIANS, -90, 90),
+    lon: lon + east / RADIANS,
+    bearing: 0,
+  });
+}
+
+/**
+ * Turn the camera about `turn`, by its length in radians. Locked north up
+ * only by the parts of the turn that keep it so: the one about the globe's
+ * axis and the one about the east of the camera.
+ */
+export function turnGlobeBy(
+  camera: Camera,
+  turn: Vector3,
+  northLocked = false
+) {
+  if (northLocked) {
+    const { lon } = getGlobeView(camera);
+    const { east } = northAndEast(0, lon * RADIANS);
+    moveGlobeNorthUp(camera, -turn.dot(east), turn.z);
+    return;
+  }
   turnGlobe(
     camera,
     new Quaternion().setFromAxisAngle(turn.clone().normalize(), turn.length())
@@ -140,13 +171,19 @@ export function turnBetween(before: Quaternion, after: Quaternion) {
 /**
  * Turn the camera about the screen's axes: a positive angle about the one
  * to the right moves the camera down the screen, about the one up, to the
- * right.
+ * right. Locked north up the angles are steps of latitude and longitude
+ * that way instead.
  */
 export function turnGlobeAboutScreen(
   camera: Camera,
   aboutRight: number,
-  aboutUp: number
+  aboutUp: number,
+  northLocked = false
 ) {
+  if (northLocked) {
+    moveGlobeNorthUp(camera, -aboutRight, aboutUp);
+    return;
+  }
   turnGlobeBy(
     camera,
     new Vector3(aboutRight, aboutUp, 0).applyQuaternion(camera.quaternion)
@@ -162,16 +199,80 @@ export function globePointAt(camera: Camera, cursor: Vector2) {
   );
 }
 
+// A locked view keeps a point under the cursor only where that turns the
+// camera by no more than this many times the angle between the point and
+// the one under the cursor, which is what the turn of a free view would be.
+// Next to a pole the turn that keeps the point there has no such bound: the
+// longitude of a point beside the pole changes by any amount within a pixel.
+const NORTH_HOLD_TURNS = 4;
+
+/**
+ * Move a camera locked north up so that `point` of the globe is seen where
+ * `under` is. False, and no move, where no view on this side of the poles
+ * has it there or the turn to the one that has is out of proportion.
+ */
+function holdGlobePointNorthUp(camera: Camera, point: Vector3, under: Vector3) {
+  // The point under the cursor in the camera's frame (x right, y up, z out
+  // of the globe) is the same wherever the camera is at this altitude. North
+  // up those axes are east, north and the camera's direction, which gives
+  // the latitude from the point's z and then the longitude.
+  const q = under.clone().applyQuaternion(camera.quaternion.clone().invert());
+  const reach = Math.hypot(q.y, q.z);
+  if (Math.abs(point.z) > reach) {
+    return false;
+  }
+  const off = Math.acos(point.z / reach);
+  const from = getGlobeView(camera);
+  // the turn allowed, and a little for the rounding of a point held still
+  let turn = NORTH_HOLD_TURNS * point.angleTo(under) + 1e-6;
+  let held = false;
+  // Two latitudes have the point there, one with it on the camera's side of
+  // the pole and one with it beyond the pole: the nearer view is the one the
+  // camera is at, so that a point grabbed beyond the pole stays there.
+  for (const angle of [
+    Math.atan2(q.z, q.y) - off,
+    Math.atan2(q.z, q.y) + off,
+  ]) {
+    const lat = Math.atan2(Math.sin(angle), Math.cos(angle));
+    // a point at a pole is under the cursor at every longitude
+    const lon =
+      Math.hypot(point.x, point.y) > 1e-9
+        ? (Math.atan2(point.y, point.x) -
+            Math.atan2(q.x, q.z * Math.cos(lat) - q.y * Math.sin(lat))) /
+          RADIANS
+        : from.lon;
+    // no less than the turn of the camera, and beyond a pole there is none
+    const needed =
+      Math.abs(lat) > Math.PI / 2
+        ? Infinity
+        : Math.abs(lat - from.lat * RADIANS) +
+          Math.abs(MathUtils.euclideanModulo(lon - from.lon + 180, 360) - 180) *
+            RADIANS;
+    if (needed <= turn) {
+      turn = needed;
+      held = true;
+      setGlobeView(camera, { lat: lat / RADIANS, lon, bearing: 0 });
+    }
+  }
+  return held;
+}
+
 /**
  * Turn the camera the shortest way that brings `point` of the globe under
- * `cursor`. False, and no turn, where the cursor is off the globe.
+ * `cursor`; locked north up, the way that keeps it so. False where the point
+ * is not under the cursor after it, which turns nothing: with the cursor off
+ * the globe, and where a locked view cannot keep it there next to a pole.
  */
 export function holdGlobePoint(
   camera: Camera,
   point: Vector3,
-  cursor: Vector2
+  cursor: Vector2,
+  northLocked = false
 ) {
   const under = globePointAt(camera, cursor);
+  if (under && northLocked) {
+    return holdGlobePointNorthUp(camera, point, under);
+  }
   if (under) {
     turnGlobe(camera, new Quaternion().setFromUnitVectors(under, point));
   }
@@ -184,19 +285,22 @@ export function holdGlobePoint(
  * globe the drag turns it as a grab in the middle of the view would, by at
  * most a full turn per height of the view, and lets go: the point the
  * pointer comes back onto is grabbed anew, so nothing jumps. Returns the
- * point held from here on.
+ * point held from here on. Locked north up the drag keeps it so; where it
+ * cannot keep the grabbed point next to a pole (see holdGlobePoint) it turns
+ * the globe as off it, in steps of latitude and longitude, and the point
+ * then under the pointer is held from there.
  */
 export function dragGlobe(
   camera: PerspectiveCamera,
   grabbed: Vector3 | null,
   from: Vector2,
-  to: Vector2
+  to: Vector2,
+  northLocked = false
 ) {
-  if (grabbed && holdGlobePoint(camera, grabbed, to)) {
+  if (grabbed && holdGlobePoint(camera, grabbed, to, northLocked)) {
     return grabbed;
   }
-  const under = globePointAt(camera, to);
-  if (!under) {
+  if (grabbed || !globePointAt(camera, to)) {
     const turnPerHeight = Math.min(
       2 * Math.PI,
       getVisibleVerticalSpan(camera.position.length() - 1, camera.fov)
@@ -204,10 +308,11 @@ export function dragGlobe(
     turnGlobeAboutScreen(
       camera,
       ((to.y - from.y) * turnPerHeight) / 2,
-      ((from.x - to.x) * camera.aspect * turnPerHeight) / 2
+      ((from.x - to.x) * camera.aspect * turnPerHeight) / 2,
+      northLocked
     );
   }
-  return under;
+  return globePointAt(camera, to);
 }
 
 // ponytail: the glide after a drag decays per frame, not per second, as the
@@ -227,7 +332,12 @@ const GLIDE_REST = 1e-6;
  * steady rate so glides on by 11.5 frames of it, as it did when OrbitControls
  * turned the globe with damping.
  */
-export function glideGlobe(camera: Camera, pending: Vector3, held: boolean) {
+export function glideGlobe(
+  camera: Camera,
+  pending: Vector3,
+  held: boolean,
+  northLocked = false
+) {
   const turn = pending.clone().multiplyScalar(GLIDE_DAMPING);
   pending.sub(turn);
   if (held) {
@@ -237,5 +347,9 @@ export function glideGlobe(camera: Camera, pending: Vector3, held: boolean) {
     pending.set(0, 0, 0);
     return;
   }
-  turnGlobeBy(camera, turn);
+  // ponytail: locked, the glide's turn stays a fixed vector while the camera
+  // goes round the globe's axis, so its share of latitude drifts with the
+  // longitude: by the few degrees a glide covers, over its dozen frames. The
+  // upgrade path is to keep a locked glide as rates of latitude and longitude.
+  turnGlobeBy(camera, turn, northLocked);
 }

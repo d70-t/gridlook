@@ -7,6 +7,7 @@ import {
   getGlobeView,
   glideGlobe,
   globePointAt,
+  holdGlobePoint,
   roundBearing,
   setGlobeView,
   turnBetween as turnVectorBetween,
@@ -389,4 +390,226 @@ it("reads a small turn as small whichever sign the camera quaternions have", () 
     1e-3,
     9
   );
+});
+
+/** How far a bearing is from another, the shorter way round, in degrees. */
+function bearingOff(bearing: number, from: number) {
+  return Math.abs(((bearing - from + 540) % 360) - 180);
+}
+
+it("holds a point under the cursor, locked north up", () => {
+  const cursor = new Vector2(0.4, -0.3);
+  for (const lat of [-80, -40, 0, 55, 80]) {
+    for (const lon of [-170, 0, 95]) {
+      const view = { lat, lon, bearing: 0 };
+      const point = globePointAt(cameraAt(view, 1.5), cursor)!;
+      // from a view nearby, north up or turned another way
+      for (const bearing of [0, 140]) {
+        const camera = cameraAt({ lat: lat * 0.9, lon: lon + 8, bearing }, 1.5);
+        expect(holdGlobePoint(camera, point, cursor, true)).toBe(true);
+        expect(seenAt(camera, point).distanceTo(cursor)).toBeLessThan(1e-6);
+        expect(turnBetween(camera, cameraAt(view, 1.5))).toBeLessThan(1e-6);
+        expect(camera.position.length()).toBeCloseTo(1.5, 12);
+      }
+    }
+  }
+});
+
+it("leaves a locked view as it is where a hold would take it past a pole", () => {
+  for (const pole of [1, -1]) {
+    const view = { lat: pole * 60, lon: 20, bearing: 0 };
+    const camera = cameraAt(view, 1.5);
+    const point = new Vector3(0, 0, pole);
+    const seen = seenAt(camera, point);
+    // the pole asked for on the other side of the centre, where it is not
+    // seen from this side of it
+    expect(holdGlobePoint(camera, point, seen.clone().negate(), true)).toBe(
+      false
+    );
+    expect(turnBetween(camera, cameraAt(view, 1.5))).toBeLessThan(1e-12);
+    // a drag there goes up to the pole by the meridian the camera is on
+    const cursor = seen.clone();
+    for (let step = 1; step <= 40; step++) {
+      const next = seen.clone().multiplyScalar(1 - step / 20);
+      dragGlobe(camera, point, cursor, next, true);
+      cursor.copy(next);
+      expect(bearingOff(getGlobeView(camera).lon, 20)).toBeLessThan(1e-6);
+    }
+    expect(getGlobeView(camera).lat).toBeCloseTo(pole * 90, 6);
+  }
+});
+
+it("takes hold of a point beyond the pole without a jump, locked", () => {
+  for (const pole of [1, -1]) {
+    const view = { lat: pole * 80, lon: 20, bearing: 0 };
+    const camera = cameraAt(view, 3);
+    const beyond = cameraAt({ lat: pole * 84, lon: 200, bearing: 0 }, 3);
+    const point = beyond.position.clone().normalize();
+    const start = seenAt(camera, point);
+    let cursor = start;
+    let grabbed: Vector3 | null = point;
+    grabbed = dragGlobe(camera, grabbed, cursor, cursor, true);
+    expect(turnBetween(camera, cameraAt(view, 3))).toBeLessThan(1e-7);
+    // pulled towards the centre: the camera goes up to the pole in small
+    // steps and stays there, north up, with what is under the pointer held
+    // from then on; let back out, it comes back down the same meridian
+    let before = camera.position.clone();
+    for (let step = 1; step <= 48; step++) {
+      const next = start
+        .clone()
+        .multiplyScalar(1 - (24 - Math.abs(step - 24)) / 30);
+      grabbed = dragGlobe(camera, grabbed, cursor, next, true);
+      cursor = next;
+      expect(globePointAt(camera, cursor)!.distanceTo(grabbed!)).toBeLessThan(
+        1e-9
+      );
+      expect(camera.position.angleTo(before)).toBeLessThan(0.02);
+      before = camera.position.clone();
+      const { lat, lon, bearing } = getGlobeView(camera);
+      expect(bearingOff(bearing, 0)).toBeLessThan(1e-6);
+      expect(bearingOff(lon, 20)).toBeLessThan(1e-6);
+      expect(lat * pole).toBeGreaterThan(70);
+      if (step === 24) {
+        expect(lat).toBeCloseTo(pole * 90, 6);
+      }
+    }
+    expect(grabbed).not.toBe(point);
+    expect(getGlobeView(camera).lat * pole).toBeLessThan(89);
+  }
+});
+
+it("steps a locked view in latitude and longitude, as far as the poles", () => {
+  const step = 0.02 * (180 / Math.PI);
+  // from a view that is not north up: the first step turns it so
+  const camera = cameraAt({ lat: 70, lon: 10, bearing: 77 }, 3);
+  const below = camera.position.clone().normalize();
+  turnGlobeAboutScreen(camera, -0.02, 0, true);
+  // the camera went up the screen, so what was below it went down
+  expect(seenAt(camera, below).y).toBeLessThan(0);
+  let view = getGlobeView(camera);
+  expect(bearingOff(view.bearing, 0)).toBeLessThan(1e-6);
+  expect(view.lat).toBeCloseTo(70 + step);
+  expect(view.lon).toBeCloseTo(10);
+  below.copy(camera.position).normalize();
+  turnGlobeAboutScreen(camera, 0, 0.02, true);
+  expect(seenAt(camera, below).x).toBeLessThan(0);
+  view = getGlobeView(camera);
+  expect(view.lat).toBeCloseTo(70 + step);
+  expect(view.lon).toBeCloseTo(10 + step);
+  // up the screen to a pole and no further
+  for (let key = 0; key < 200; key++) {
+    turnGlobeAboutScreen(camera, -0.02, 0, true);
+    view = getGlobeView(camera);
+    expect(bearingOff(view.bearing, 0)).toBeLessThan(1e-6);
+    expect(camera.position.length()).toBeCloseTo(3, 12);
+  }
+  expect(view.lat).toBeCloseTo(90, 6);
+  expect(view.lon).toBeCloseTo(10 + step, 6);
+});
+
+it("turns and glides a locked view by what keeps north up", () => {
+  // about the globe's axis all of the turn is longitude
+  const camera = cameraAt({ lat: -65, lon: -62, bearing: 0 }, 3);
+  turnGlobeBy(camera, new Vector3(0, 0, 0.5), true);
+  const free = cameraAt({ lat: -65, lon: -62, bearing: 0 }, 3);
+  turnGlobeBy(free, new Vector3(0, 0, 0.5));
+  expect(turnBetween(camera, free)).toBeLessThan(1e-7);
+  // a glide towards the pole and round it keeps north up, stops at the pole
+  // and ends
+  const pending = new Vector3(0.883, 0.469, 0.6);
+  let frames = 0;
+  while (pending.length() > 0) {
+    glideGlobe(camera, pending, false, true);
+    expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
+    expect(camera.position.length()).toBeCloseTo(3, 12);
+    frames++;
+  }
+  expect(frames).toBeGreaterThan(50);
+  expect(frames).toBeLessThan(400);
+  expect(getGlobeView(camera).lat).toBeCloseTo(-90, 6);
+});
+
+/**
+ * A locked drag from `from` to `to` in `steps` moves. Every move turns the
+ * camera by no more than four times the turn of an unlocked drag, which is
+ * the angle between the points under the pointer before and after, keeps
+ * north up and has the point under the pointer held from there. Returns the
+ * largest turn of a move and the turn of all, in radians.
+ */
+function dragLocked(
+  camera: PerspectiveCamera,
+  [from, to]: number[][],
+  steps: number
+) {
+  let cursor = new Vector2(...from);
+  let grabbed = globePointAt(camera, cursor);
+  const start = camera.clone();
+  let largest = 0;
+  for (let step = 1; step <= steps; step++) {
+    const next = new Vector2(...from).lerp(new Vector2(...to), step / steps);
+    const before = camera.clone();
+    const pointed = globePointAt(camera, next)!;
+    const moved = pointed.angleTo(globePointAt(camera, cursor)!);
+    grabbed = dragGlobe(camera, grabbed, cursor, next, true);
+    cursor = next;
+    const turn = turnBetween(camera, before);
+    expect(turn).toBeLessThan(4 * moved + 1e-6);
+    largest = Math.max(largest, turn);
+    expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
+    expect(globePointAt(camera, cursor)!.distanceTo(grabbed!)).toBeLessThan(
+      1e-9
+    );
+  }
+  return { largest, whole: turnBetween(camera, start), grabbed: grabbed! };
+}
+
+it("drags a locked view through the centre at a pole without a jump", () => {
+  for (const { view, distance, from, to } of [
+    // straight above the pole, down the screen through the centre
+    { view: { lat: 90, lon: 20 }, distance: 3, from: [0, 0.3], to: [0, -0.3] },
+    { view: { lat: 90, lon: 20 }, distance: 50, from: [0, 0.3], to: [0, -0.3] },
+    // near it, a point beyond the pole through the centre and past it
+    { view: { lat: 85, lon: 20 }, distance: 3, from: [0, 0.2], to: [0, -0.3] },
+    {
+      view: { lat: 85, lon: 20 },
+      distance: 3,
+      from: [0, 0.2],
+      to: [0.05, -0.3],
+    },
+    {
+      view: { lat: -85, lon: 20 },
+      distance: 3,
+      from: [0, -0.2],
+      to: [0.05, 0.3],
+    },
+  ]) {
+    const camera = cameraAt({ ...view, bearing: 0 }, distance);
+    const { grabbed } = dragLocked(camera, [from, to], 20);
+    // and away from the pole again the point under the pointer goes with it
+    const cursor = new Vector2(...to);
+    const back = new Vector2(cursor.x, cursor.y * 0.8);
+    expect(dragGlobe(camera, grabbed, cursor, back, true)).toBe(grabbed);
+    expect(seenAt(camera, grabbed).distanceTo(back)).toBeLessThan(1e-6);
+    expect(Math.abs(getGlobeView(camera).lat)).toBeLessThan(89.9);
+  }
+});
+
+it("drags a locked view past a pole at the pointer's pace, the same on either side", () => {
+  for (const distance of [3, 10, 50]) {
+    for (const steps of [20, 200]) {
+      // the globe is narrower than that from so far
+      const x = distance === 50 ? 0.15 : 0.3;
+      const turns = [-0.01, 0, 0.01, -x].map((y) => {
+        // across the view beside the pole, and from corner to corner
+        const camera = cameraAt({ lat: 90, lon: 20, bearing: 0 }, distance);
+        const path = [
+          [x, y],
+          [-x, y === -x ? x : y],
+        ];
+        return dragLocked(camera, path, steps).whole;
+      });
+      // a hair below the pole as a hair above it
+      expect(turns[0]).toBeCloseTo(turns[2], 6);
+    }
+  }
 });

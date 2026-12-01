@@ -74,7 +74,8 @@ function anchorZoom(
   orbitControls: CustomOrbitControls,
   cursor: Vector2,
   isFlat: boolean,
-  distanceBefore: number
+  distanceBefore: number,
+  northLocked = false
 ) {
   const { object: camera, target } = orbitControls;
   const pointAt = isFlat ? mapPointAt : globePointAt;
@@ -88,7 +89,7 @@ function anchorZoom(
     return;
   }
   if (!isFlat) {
-    holdGlobePoint(camera, anchor, cursor);
+    holdGlobePoint(camera, anchor, cursor, northLocked);
     return;
   }
   const moved = pointAt(camera, cursor);
@@ -106,7 +107,9 @@ export function isOrbitControlsBusy(controls: OrbitControls) {
 
 export function useSurfaceZoom(
   controls: OrbitControls,
-  isFlatProjection: () => boolean
+  isFlatProjection: () => boolean,
+  // whether the globe's view is locked north up
+  northLocked?: () => boolean
 ) {
   const orbitControls = controls as CustomOrbitControls;
   const update = orbitControls.update.bind(orbitControls);
@@ -148,7 +151,7 @@ export function useSurfaceZoom(
     }
     const updated = update(deltaTime);
     if (cursor) {
-      anchorZoom(orbitControls, cursor, isFlat, distance);
+      anchorZoom(orbitControls, cursor, isFlat, distance, northLocked?.());
     }
     return updated;
   };
@@ -169,7 +172,8 @@ function getKeyboardRotationSpeed(
 
 function handleArrowUp(
   orbitControls: CustomOrbitControls,
-  isFlatProjection: boolean
+  isFlatProjection: boolean,
+  northLocked = false
 ) {
   if (isFlatProjection && orbitControls.enablePan) {
     orbitControls._pan(0, -orbitControls.keyPanSpeed);
@@ -177,14 +181,16 @@ function handleArrowUp(
     turnGlobeAboutScreen(
       orbitControls.object,
       -getKeyboardRotationSpeed(orbitControls, isFlatProjection),
-      0
+      0,
+      northLocked
     );
   }
 }
 
 function handleArrowDown(
   orbitControls: CustomOrbitControls,
-  isFlatProjection: boolean
+  isFlatProjection: boolean,
+  northLocked = false
 ) {
   if (isFlatProjection && orbitControls.enablePan) {
     orbitControls._pan(0, orbitControls.keyPanSpeed);
@@ -192,14 +198,16 @@ function handleArrowDown(
     turnGlobeAboutScreen(
       orbitControls.object,
       getKeyboardRotationSpeed(orbitControls, isFlatProjection),
-      0
+      0,
+      northLocked
     );
   }
 }
 
 function handleArrowLeft(
   orbitControls: CustomOrbitControls,
-  isFlatProjection: boolean
+  isFlatProjection: boolean,
+  northLocked = false
 ) {
   if (isFlatProjection && orbitControls.enablePan) {
     orbitControls._pan(-orbitControls.keyPanSpeed, 0);
@@ -207,14 +215,16 @@ function handleArrowLeft(
     turnGlobeAboutScreen(
       orbitControls.object,
       0,
-      -getKeyboardRotationSpeed(orbitControls, isFlatProjection)
+      -getKeyboardRotationSpeed(orbitControls, isFlatProjection),
+      northLocked
     );
   }
 }
 
 function handleArrowRight(
   orbitControls: CustomOrbitControls,
-  isFlatProjection: boolean
+  isFlatProjection: boolean,
+  northLocked = false
 ) {
   if (isFlatProjection && orbitControls.enablePan) {
     orbitControls._pan(orbitControls.keyPanSpeed, 0);
@@ -222,7 +232,8 @@ function handleArrowRight(
     turnGlobeAboutScreen(
       orbitControls.object,
       0,
-      getKeyboardRotationSpeed(orbitControls, isFlatProjection)
+      getKeyboardRotationSpeed(orbitControls, isFlatProjection),
+      northLocked
     );
   }
 }
@@ -230,21 +241,22 @@ function handleArrowRight(
 export function handleKeyDown(
   event: KeyboardEvent,
   oC: OrbitControls,
-  isFlatProjection: boolean
+  isFlatProjection: boolean,
+  northLocked = false
 ) {
   const orbitControls = oC as CustomOrbitControls;
   switch (event.key) {
     case "ArrowUp":
-      handleArrowUp(orbitControls, isFlatProjection);
+      handleArrowUp(orbitControls, isFlatProjection, northLocked);
       break;
     case "ArrowDown":
-      handleArrowDown(orbitControls, isFlatProjection);
+      handleArrowDown(orbitControls, isFlatProjection, northLocked);
       break;
     case "ArrowLeft":
-      handleArrowLeft(orbitControls, isFlatProjection);
+      handleArrowLeft(orbitControls, isFlatProjection, northLocked);
       break;
     case "ArrowRight":
-      handleArrowRight(orbitControls, isFlatProjection);
+      handleArrowRight(orbitControls, isFlatProjection, northLocked);
       break;
     case "+":
       orbitControls._dollyIn(orbitControls._getZoomScale(-ZOOM_STEP));
