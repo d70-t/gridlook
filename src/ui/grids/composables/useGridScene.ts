@@ -100,6 +100,7 @@ export function useGridScene(options: UseGridSceneOptions) {
   } = options;
 
   const store = useGlobeControlStore();
+  const northLocked = () => store.northLocked;
   const urlParameterStore = useUrlParameterStore();
   let initialRegionalFitPending =
     !cameraState.decodeCameraFromURL() &&
@@ -943,7 +944,11 @@ export function useGridScene(options: UseGridSceneOptions) {
     camera.lookAt(center);
 
     orbitControls = new OrbitControls(camera, renderer.domElement);
-    useSurfaceZoom(orbitControls, () => projectionHelper.value.isFlat);
+    useSurfaceZoom(
+      orbitControls,
+      () => projectionHelper.value.isFlat,
+      northLocked
+    );
     orbitControls.minDistance = GLOBE_MIN_CAMERA_DISTANCE;
     orbitControls.enablePan = false;
 
@@ -1127,7 +1132,7 @@ export function useGridScene(options: UseGridSceneOptions) {
         !globeDrag &&
         !isOrbitControlsBusy(orbitControls)
       ) {
-        turnGlobeBy(camera, AUTO_ROTATION);
+        turnGlobeBy(camera, AUTO_ROTATION, northLocked());
       }
       return;
     }
@@ -1151,7 +1156,7 @@ export function useGridScene(options: UseGridSceneOptions) {
 
     updateAutoRotation();
     if (camera && !projectionHelper.value.isFlat) {
-      glideGlobe(camera, globeGlide, globeDrag !== undefined);
+      glideGlobe(camera, globeGlide, globeDrag !== undefined, northLocked());
     }
 
     const controlsUpdated = render();
@@ -1367,7 +1372,8 @@ export function useGridScene(options: UseGridSceneOptions) {
     if (!camera || globeDrag?.pointerId !== event.pointerId) {
       return;
     }
-    if (event.shiftKey && event.pointerType !== "touch") {
+    // A view locked north up has no twist: shift then drags as without it.
+    if (event.shiftKey && event.pointerType !== "touch" && !northLocked()) {
       // Twist the view about the point below the camera, in the centre of
       // the canvas, by the angle the pointer moves around it: what is under
       // the pointer goes round with it.
@@ -1399,7 +1405,8 @@ export function useGridScene(options: UseGridSceneOptions) {
         camera,
         globeDrag.grabbed,
         globeDrag.cursor,
-        cursor
+        cursor,
+        northLocked()
       );
       globeGlide.add(turnBetween(before, camera.quaternion));
     }
@@ -1558,7 +1565,12 @@ export function useGridScene(options: UseGridSceneOptions) {
 
       if (navigationKeys.includes(e.key)) {
         onInteractionStart();
-        handleKeyDown(e, getOrbitControls()!, projectionHelper.value.isFlat);
+        handleKeyDown(
+          e,
+          getOrbitControls()!,
+          projectionHelper.value.isFlat,
+          northLocked()
+        );
         onInteractionEnd();
       }
     });

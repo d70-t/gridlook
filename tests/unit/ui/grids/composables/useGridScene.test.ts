@@ -67,6 +67,7 @@ const { getGlobeView, globePointAt, roundBearing, setGlobeView } =
 type TSceneSetupOptions = {
   alt?: string;
   bearing?: string;
+  northLocked?: boolean;
   center?: { lat: number; lon: number };
   lat?: string;
   lon?: string;
@@ -85,21 +86,21 @@ function setupRegionalScene(saved: TSceneSetupOptions = {}) {
   const params = useUrlParameterStore();
   params.paramCameraAlt = saved.alt;
   params.paramCameraBearing = saved.bearing;
+  useGlobeControlStore().northLocked = saved.northLocked ?? false;
   params.paramLat = saved.lat;
   params.paramLon = saved.lon;
   const scope = effectScope();
   const center = ref(saved.center ?? { lat: 0, lon: 0 });
+  const projection = ref(
+    saved.projection ??
+      (saved.flat
+        ? PROJECTION_TYPES.EQUIRECTANGULAR
+        : PROJECTION_TYPES.NEARSIDE_PERSPECTIVE)
+  );
   const grid = scope.run(() =>
     useGridScene({
       projectionHelper: computed(
-        () =>
-          new ProjectionHelper(
-            saved.projection ??
-              (saved.flat
-                ? PROJECTION_TYPES.EQUIRECTANGULAR
-                : PROJECTION_TYPES.NEARSIDE_PERSPECTIVE),
-            center.value
-          )
+        () => new ProjectionHelper(projection.value, center.value)
       ),
       projectionCenter: center,
       controlPanelVisible: ref(false),
@@ -117,6 +118,7 @@ function setupRegionalScene(saved: TSceneSetupOptions = {}) {
   return {
     grid,
     center,
+    projection,
     params,
     scope,
     mesh: new THREE.Mesh(geometry),
@@ -888,3 +890,180 @@ it.each([
     }
   }
 );
+
+/** How far a bearing is from another, the shorter way round, in degrees. */
+function bearingOff(bearing: number, from: number) {
+  return Math.abs(((bearing - from + 540) % 360) - 180);
+}
+
+// eslint-disable-next-line max-lines-per-function
+it("turns a view north up as it is locked and keeps it so under a drag, a glide, the keys and auto-rotation", async () => {
+  const { grid, scope, camera, cursor, press, move, release, fire } =
+    setupGlobeDrag();
+  try {
+    const store = useGlobeControlStore();
+    setGlobeView(camera, { lat: 86, lon: 30, bearing: 140 }, 4);
+    grid.redraw();
+    store.toggleNorthLock();
+    await vi.advanceTimersByTimeAsync(0);
+    const view = () => getGlobeView(camera);
+    const held = () => {
+      expect(bearingOff(view().bearing, 0)).toBeLessThan(1e-6);
+      expect(camera.position.length()).toBeCloseTo(4, 12);
+    };
+    held();
+    expect(view().lat).toBeCloseTo(86, 9);
+    expect(view().lon).toBeCloseTo(30, 9);
+
+    // away from the pole the grabbed point stays under the pointer
+    press(400, 300);
+    const grabbed = globePointAt(camera, cursor())!;
+    for (let step = 0; step < 5; step++) {
+      await move(0, -8);
+      held();
+      expect(globePointAt(camera, cursor())!.distanceTo(grabbed)).toBeLessThan(
+        1e-9
+      );
+    }
+    expect(view().lat).toBeLessThan(85);
+    // back and on: up to the pole and no further, north still up
+    let last = camera.position.clone();
+    for (let step = 0; step < 45; step++) {
+      await move(-7, 8);
+      held();
+      expect(camera.position.angleTo(last)).toBeLessThan(0.02);
+      last = camera.position.clone();
+    }
+    expect(view().lat).toBeCloseTo(90, 6);
+    // back down, and let go while moving
+    for (let step = 0; step < 45; step++) {
+      await move(7, -8);
+      held();
+    }
+    expect(view().lat).toBeLessThan(89);
+    const flicked = camera.position.clone();
+    release();
+    for (let frame = 0; frame < 200; frame++) {
+      await vi.advanceTimersByTimeAsync(16);
+      held();
+    }
+    expect(camera.position.angleTo(flicked)).toBeGreaterThan(1e-3);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(store.bearing).toBe(0);
+
+    // the keys step in latitude and longitude, up to the pole
+    for (const key of ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"]) {
+      for (let count = 0; count < 300; count++) {
+        fire("keydown", { key, preventDefault() {} });
+        held();
+      }
+      expect(Math.abs(view().lat)).toBeLessThanOrEqual(90);
+    }
+
+    // auto-rotation goes round the globe's axis
+    setGlobeView(camera, { lat: 50, lon: 30, bearing: 0 });
+    store.toggleRotating();
+    await vi.advanceTimersByTimeAsync(500);
+    held();
+    expect(view().lat).toBeCloseTo(50, 9);
+    expect(bearingOff(view().lon, 30)).toBeGreaterThan(1);
+    store.toggleRotating();
+    await vi.advanceTimersByTimeAsync(2000);
+  } finally {
+    scope.stop();
+  }
+});
+
+it("drags a locked view on a shift drag, which has nothing to twist", async () => {
+  const { grid, scope, camera, cursor, press, move, release } =
+    setupGlobeDrag();
+  setGlobeView(camera, { lat: -40, lon: -62, bearing: 0 }, 4);
+  grid.redraw();
+  useGlobeControlStore().northLocked = true;
+  press(500, 350);
+  const grabbed = globePointAt(camera, cursor())!;
+  for (const [dx, dy] of [
+    [-50, 50],
+    [-50, -50],
+  ]) {
+    await move(dx, dy, true);
+    expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
+    expect(globePointAt(camera, cursor())!.distanceTo(grabbed)).toBeLessThan(
+      1e-9
+    );
+  }
+  expect(getGlobeView(camera).lon).not.toBeCloseTo(-62, 1);
+  release(200);
+  scope.stop();
+});
+
+it("opens a link that locks the view north up, whatever bearing it has besides", () => {
+  const { scope, camera } = setupRegionalScene({
+    alt: "20000000",
+    bearing: "140",
+    northLocked: true,
+  });
+  expect(roundBearing(getGlobeView(camera).bearing)).toBe(0);
+  scope.stop();
+});
+
+it("opens a view unlocked and turned since its link locked it as it was left", () => {
+  // the grid is mounted anew, as for another variable; the link's
+  // `northlock=true` is still in the parameters it was opened with
+  const { scope, camera, params } = setupRegionalScene({
+    alt: "20000000",
+    bearing: "140",
+  });
+  params.paramNorthLock = "true";
+  expect(getGlobeView(camera).bearing).toBeCloseTo(140, 9);
+  scope.stop();
+});
+
+it("turns a presenter display opened locked once its controller unlocks", async () => {
+  isDisplayMode.value = true;
+  try {
+    const { scope, camera, params, center } = setupRegionalScene({
+      alt: "9000000",
+      northLocked: true,
+    });
+    // the controller unlocks and twists: the link's lock stays behind
+    useGlobeControlStore().northLocked = false;
+    params.paramCameraBearing = "140";
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getGlobeView(camera).bearing).toBeCloseTo(140, 9);
+    center.value = { lat: 50, lon: 10 };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(getGlobeView(camera).bearing).toBeCloseTo(140, 9);
+    scope.stop();
+  } finally {
+    isDisplayMode.value = false;
+  }
+});
+
+it("comes back north up and locked from a flat projection", async () => {
+  const { grid, scope, camera, params, projection, fire } = setupGlobeDrag();
+  setGlobeView(camera, { lat: 10, lon: 5, bearing: 45 }, 4);
+  const store = useGlobeControlStore();
+  store.toggleNorthLock();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
+  // locked, the link has no bearing
+  expect(params.paramCameraBearing).toBeUndefined();
+
+  projection.value = PROJECTION_TYPES.EQUIRECTANGULAR;
+  grid.configureCameraForProjection();
+  fire("mousedown");
+  fire("mouseup");
+  await vi.advanceTimersByTimeAsync(2000);
+
+  projection.value = PROJECTION_TYPES.NEARSIDE_PERSPECTIVE;
+  grid.configureCameraForProjection();
+  expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
+  fire("mousedown");
+  fire("mouseup");
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(store.northLocked).toBe(true);
+  expect(params.paramCameraBearing).toBeUndefined();
+  scope.stop();
+});

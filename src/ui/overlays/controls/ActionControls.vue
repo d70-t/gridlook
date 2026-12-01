@@ -7,7 +7,11 @@ import SnapshotButton from "./SnapshotButton.vue";
 
 import { PROJECTION_TYPES } from "@/lib/projection/projectionUtils.ts";
 import type { TSnapshotOptions } from "@/lib/types/GlobeTypes.ts";
-import { useGlobeControlStore } from "@/store/store.ts";
+import {
+  NORTH_STEPS,
+  useGlobeControlStore,
+  type TNorthStep,
+} from "@/store/store.ts";
 import { isPresenterActive } from "@/store/usePresenterSync.ts";
 import { isMobileDevice } from "@/ui/common/viewConstants.ts";
 
@@ -18,8 +22,35 @@ defineEmits<{
 }>();
 
 const store = useGlobeControlStore();
-const { projectionMode, isRotating, hoverEnabled, showDistanceScale } =
-  storeToRefs(store);
+const {
+  projectionMode,
+  isRotating,
+  hoverEnabled,
+  showDistanceScale,
+  northStep,
+  northLocked,
+} = storeToRefs(store);
+const NORTH_ACTIONS: Record<
+  TNorthStep,
+  { label: string; icon: string; title: string }
+> = {
+  [NORTH_STEPS.NORTH]: {
+    label: "North",
+    icon: "fa-compass",
+    title: "Turn the globe north up",
+  },
+  [NORTH_STEPS.LOCK]: {
+    label: "Lock north",
+    icon: "fa-lock",
+    title: "Lock the globe north up",
+  },
+  [NORTH_STEPS.UNLOCK]: {
+    label: "Unlock",
+    icon: "fa-unlock",
+    title: "Let the globe turn freely again",
+  },
+};
+const northAction = computed(() => NORTH_ACTIONS[northStep.value]);
 const valueProbeSupported = computed(
   () => projectionMode.value !== PROJECTION_TYPES.AZIMUTHAL_HYBRID
 );
@@ -83,14 +114,17 @@ const showPresenter = !isMobileDevice();
       <button
         class="button cell"
         type="button"
-        title="Turn the globe north up"
-        :disabled="projectionMode !== PROJECTION_TYPES.NEARSIDE_PERSPECTIVE"
-        @click="store.requestNorthReset"
+        :title="northAction.title"
+        :disabled="
+          projectionMode !== PROJECTION_TYPES.NEARSIDE_PERSPECTIVE &&
+          !northLocked
+        "
+        @click="store.stepNorthAction"
       >
         <span class="icon">
-          <i class="fas fa-compass" aria-hidden="true"></i>
+          <i class="fas" :class="northAction.icon" aria-hidden="true"></i>
         </span>
-        <span> North </span>
+        <span> {{ northAction.label }} </span>
       </button>
       <ShareButton class="cell" />
       <button

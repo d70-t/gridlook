@@ -5,6 +5,7 @@ import type * as THREE from "three";
 import { EARTH_RADIUS_METERS } from "@/lib/camera/cameraSettings.ts";
 import { getGlobeView, roundBearing } from "@/lib/camera/globeCamera.ts";
 import { useUrlParameterStore } from "@/store/paramStore.ts";
+import { useGlobeControlStore } from "@/store/store.ts";
 import { isDisplayMode } from "@/store/usePresenterSync.ts";
 
 export type TCameraState = {
@@ -58,6 +59,7 @@ export function altitudeToCameraDistance(altitude: number, isFlat: boolean) {
 /* eslint-disable-next-line max-lines-per-function */
 export function useGridCameraState(): TGridCameraState {
   const urlParameterStore = useUrlParameterStore();
+  const store = useGlobeControlStore();
   const { paramCameraPx, paramCameraPy, paramCameraAlt, paramCameraBearing } =
     storeToRefs(urlParameterStore);
 
@@ -92,7 +94,11 @@ export function useGridCameraState(): TGridCameraState {
       px: parseCameraParam(paramCameraPx.value) ?? 0,
       py: parseCameraParam(paramCameraPy.value) ?? 0,
       alt,
-      bearing: parseCameraParam(paramCameraBearing.value) ?? 0,
+      // a view locked north up opens so, whatever bearing its link has
+      // besides
+      bearing: store.northLocked
+        ? 0
+        : (parseCameraParam(paramCameraBearing.value) ?? 0),
     };
   }
 

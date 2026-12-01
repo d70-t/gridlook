@@ -96,6 +96,7 @@ export function usePresenterSync(
     selection,
     levelWhole,
     levelRangeShared,
+    northLocked,
   } = storeToRefs(store);
 
   const {
@@ -173,6 +174,7 @@ export function usePresenterSync(
           : undefined,
       levelWhole: levelWhole.value,
       levelRangeShared: levelRangeShared.value ?? null,
+      northLocked: northLocked.value,
       paramCameraPx: paramCameraPx.value ?? "",
       paramCameraPy: paramCameraPy.value ?? "",
       paramCameraAlt: paramCameraAlt.value ?? "",
@@ -267,6 +269,9 @@ export function usePresenterSync(
     }
     if (payload.levelRangeShared !== undefined) {
       levelRangeShared.value = payload.levelRangeShared ?? undefined;
+    }
+    if (payload.northLocked !== undefined) {
+      northLocked.value = payload.northLocked;
     }
   }
 
@@ -439,6 +444,7 @@ export function usePresenterSync(
     () => JSON.stringify(selection.value),
     () => levelWhole.value,
     () => levelRangeShared.value,
+    () => northLocked.value,
     () => paramCameraPx.value,
     () => paramCameraPy.value,
     () => paramCameraAlt.value,

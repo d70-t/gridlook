@@ -19,6 +19,7 @@ const {
 } = await import("@/ui/grids/composables/useGridCameraState.ts");
 const { URL_PARAMETERS } = await import("@/utils/urlParams.ts");
 const { setGlobeView } = await import("@/lib/camera/globeCamera.ts");
+const { useGlobeControlStore } = await import("@/store/store.ts");
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -32,6 +33,8 @@ describe("camera URL parameters", () => {
     expect(URL_PARAMETERS.CAMERA_ALT).toBe("alt");
     expect(URL_PARAMETERS.CAMERA_BEARING).toBe("bearing");
     expect(STORE_PARAM_MAPPING.bearing).toBe("paramCameraBearing");
+    expect(URL_PARAMETERS.NORTH_LOCK).toBe("northlock");
+    expect(STORE_PARAM_MAPPING.northlock).toBe("paramNorthLock");
     expect(URL_PARAMETERS.LAT).toBe("lat");
     expect(URL_PARAMETERS.LON).toBe("lon");
 
@@ -104,6 +107,19 @@ describe("camera URL parameters", () => {
     // a flat map has none
     cameraState.encodeCameraToURL(camera, true);
     expect(params.paramCameraBearing).toBeUndefined();
+  });
+
+  it("reads a link that locks the view as north up, whatever its bearing", () => {
+    const params = useUrlParameterStore();
+    const cameraState = useGridCameraState();
+    params.paramCameraAlt = "1000";
+    params.paramCameraBearing = "123.45";
+    // the lock as it is now, not as the link had it when it was opened
+    params.paramNorthLock = "true";
+    expect(cameraState.decodeCameraFromURL()?.bearing).toBe(123.45);
+    useGlobeControlStore().northLocked = true;
+    params.paramNorthLock = undefined;
+    expect(cameraState.decodeCameraFromURL()?.bearing).toBe(0);
   });
 
   it("requires a finite altitude and defaults omitted offsets to zero", () => {

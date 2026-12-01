@@ -335,6 +335,7 @@ function prepareDefaults(src: string, index: TSources) {
     levelOfVariable(index.levels, varnameSelector.value) === undefined;
   selectVariableLevel(varnameSelector.value);
   store.levelWhole = paramLevelWhole.value === "true";
+  store.northLocked = urlParameterStore.paramNorthLock === "true";
   // a value other than true or false leaves it to the default
   store.levelRangeShared =
     paramLevelShared.value === "true" || paramLevelShared.value === "false"
@@ -815,7 +816,10 @@ useEventListener(window, "keydown", (e: KeyboardEvent) => {
       <DistanceScale v-if="detectedGridType !== undefined" />
       <Compass
         v-if="
-          detectedGridType !== undefined && !distractionFree && !isDisplayMode
+          detectedGridType !== undefined &&
+          store.projectionMode === PROJECTION_TYPES.NEARSIDE_PERSPECTIVE &&
+          !distractionFree &&
+          !isDisplayMode
         "
       />
       <BasemapAttribution v-if="detectedGridType !== undefined" />

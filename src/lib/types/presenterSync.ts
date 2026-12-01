@@ -27,6 +27,7 @@ export type TPresenterStatePayload = {
   levelWhole?: boolean;
   // null: the variable's default
   levelRangeShared?: boolean | null;
+  northLocked?: boolean;
   // url-parameter store fields
   paramCameraPx?: string;
   paramCameraPy?: string;

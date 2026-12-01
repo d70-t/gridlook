@@ -13,6 +13,8 @@ const URL_PARAMETERS = {
   CAMERA_ALT: "alt",
   // degrees the globe's north is turned from up; absent when it is up
   CAMERA_BEARING: "bearing",
+  // "true" when the globe's view is locked north up; absent otherwise
+  NORTH_LOCK: "northlock",
   // legacy, only read and translated into LAYERS
   MASK_MODE: "maskmode",
   MASK_USE_TEXTURE: "maskusetexture",
