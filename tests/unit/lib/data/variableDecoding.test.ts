@@ -134,3 +134,13 @@ it("keeps NaN when there is neither a fill value nor an attribute", () => {
 it("keeps a non-zero fill value of the array first", () => {
   expect(getFillValue(arrayWith(-1, { _FillValue: -9999 }))).toBe(-1);
 });
+
+it("decodes xarray's base64 float64 _FillValue on Zarr v3", () => {
+  // Values from EarthCODE sssd.zarr/sos and ocean_heat.zarr/ohc.
+  expect(getFillValue(arrayWith(0, { _FillValue: "AAAAAMD/38A=" }))).toBe(
+    -32767
+  );
+  expect(getFillValue(arrayWith(0, { _FillValue: "kQIoLCqLIEU=" }))).toBe(
+    Math.fround(1e25)
+  );
+});
