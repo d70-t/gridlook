@@ -1,9 +1,13 @@
 import {
   COASTLINE_RESOLUTIONS,
+  GEOJSON_LAYER_OPACITY,
+  GEOJSON_LAYER_STYLE_DEFAULTS,
+  GEOJSON_POINT_SIZE,
   GRATICULE_SPACINGS,
   LAYER_KINDS,
   LAYER_OPACITY,
   type TCoastlineResolution,
+  type TGeoJsonLayerStyle,
   type TGraticuleSpacing,
   type TVolumeSelection,
 } from "./store.ts";
@@ -15,6 +19,7 @@ import {
   type TRgbSettings,
   type TRgbVariables,
 } from "@/lib/data/rgbComposite.ts";
+import { availableColormaps } from "@/lib/shaders/colormapShaders.ts";
 import {
   DEFAULT_BASEMAP,
   DEFAULT_BASEMAP_OPTIONS,
@@ -24,7 +29,8 @@ import {
 /* The `layers` URL parameter: layers top to bottom, separated by ";". Each
    layer is "<kind>,<field>,<field>,..." with a fixed field order per kind.
    Empty or missing fields fall back to the default. Variable names and
-   basemap ids must not contain "," or ";". */
+   basemap ids must not contain "," or ";". Every kind appears once, except
+   "geojson", which appears once per source URL. */
 
 const DEFAULT_LAYERS_PARAM = "coastlines;grid";
 const MAX_VOLUME_SELECTIONS = 4;
@@ -77,6 +83,14 @@ export type TLayerUrlEntry =
       visible: boolean;
       opacity: number;
       settings: TRgbSettings;
+    }
+  | {
+      kind: typeof LAYER_KINDS.GEOJSON;
+      visible: boolean;
+      opacity: number;
+      // where the GeoJSON is loaded from
+      url: string;
+      style: TGeoJsonLayerStyle;
     };
 
 function parseFlag(value: string | undefined, fallback: boolean) {
@@ -110,8 +124,9 @@ function parseOneOf<T extends string | number>(
   return Object.values(allowed).includes(value as T) ? (value as T) : fallback;
 }
 
+// URLSearchParams reads the "+" of a hand-written "1e+21" as a space
 function parseOptionalNumber(value: string | undefined) {
-  const number = Number(value);
+  const number = Number(value?.replace(" ", "+"));
   return value && Number.isFinite(number) ? number : undefined;
 }
 
@@ -170,6 +185,74 @@ function parseVolumeSelections(fields: string[]): TVolumeSelection[] {
     });
   }
   return selections.slice(0, MAX_VOLUME_SELECTIONS);
+}
+
+/* Free text of a GeoJSON layer (its URL, a property name) is percent-encoded
+   with "~" in place of "%". Only letters, digits, "-", "_", "." and "~" are
+   left, none of which this format (",", ";"), the hash ("::", "=", "&") or
+   URLSearchParams ("%", "+") give a meaning, so it reads back unchanged. */
+function encodeText(text: string) {
+  try {
+    return encodeURIComponent(text)
+      .replace(
+        /[!'()*~]/g,
+        (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+      )
+      .replace(/%/g, "~");
+  } catch {
+    // a lone surrogate cannot be encoded
+    return "";
+  }
+}
+
+function decodeText(text: string | undefined) {
+  try {
+    return decodeURIComponent((text ?? "").replace(/~/g, "%"));
+  } catch {
+    return "";
+  }
+}
+
+function parseColor(value: string | undefined, fallback: string) {
+  return value && /^[0-9a-f]{6}$/i.test(value)
+    ? `#${value.toLowerCase()}`
+    : fallback;
+}
+
+function formatColor(color: string) {
+  return color.replace(/^#/, "").toLowerCase();
+}
+
+// fields: opacity, url, fill, stroke, point size, color by, colormap, range
+// low, range high
+function parseGeoJsonLayer(visible: boolean, f: string[]): TLayerUrlEntry {
+  const defaults = GEOJSON_LAYER_STYLE_DEFAULTS;
+  const pointSize = Number(f[5]);
+  return {
+    kind: LAYER_KINDS.GEOJSON,
+    visible,
+    opacity: parseOpacity(f[1], GEOJSON_LAYER_OPACITY),
+    url: decodeText(f[2]),
+    style: {
+      fillColor: parseColor(f[3], defaults.fillColor),
+      strokeColor: parseColor(f[4], defaults.strokeColor),
+      pointSize:
+        f[5] &&
+        Number.isInteger(pointSize) &&
+        pointSize >= GEOJSON_POINT_SIZE.MIN &&
+        pointSize <= GEOJSON_POINT_SIZE.MAX
+          ? pointSize
+          : defaults.pointSize,
+      colorBy: decodeText(f[6]) || undefined,
+      // an unknown colormap would index past the shader's list
+      colormap:
+        f[7] && Object.hasOwn(availableColormaps, f[7])
+          ? (f[7] as TGeoJsonLayerStyle["colormap"])
+          : defaults.colormap,
+      rangeLow: parseOptionalNumber(f[8]),
+      rangeHigh: parseOptionalNumber(f[9]),
+    },
+  };
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -233,9 +316,21 @@ function parseLayer(kind: string, f: string[]): TLayerUrlEntry | undefined {
           labels: parseFlag(f[5], DEFAULT_BASEMAP_OPTIONS.labels),
         },
       };
+    case LAYER_KINDS.GEOJSON:
+      return parseGeoJsonLayer(visible, f);
     default:
       return undefined;
   }
+}
+
+// One layer per kind, but one GeoJSON layer per source URL.
+function isSameLayer(a: TLayerUrlEntry, b: TLayerUrlEntry) {
+  return (
+    a.kind === b.kind &&
+    (a.kind !== LAYER_KINDS.GEOJSON ||
+      b.kind !== LAYER_KINDS.GEOJSON ||
+      a.url === b.url)
+  );
 }
 
 /** A missing or empty parameter yields the default stack. */
@@ -244,7 +339,12 @@ export function parseLayersParam(value: string | undefined): TLayerUrlEntry[] {
   for (const layer of (value || DEFAULT_LAYERS_PARAM).split(";")) {
     const [kind, ...fields] = layer.split(",");
     const entry = parseLayer(kind, fields);
-    if (entry && !entries.some((existing) => existing.kind === entry.kind)) {
+    if (
+      entry &&
+      // a GeoJSON layer is nothing without its source
+      (entry.kind !== LAYER_KINDS.GEOJSON || entry.url) &&
+      !entries.some((existing) => isSameLayer(existing, entry))
+    ) {
       entries.push(entry);
     }
   }
@@ -270,8 +370,26 @@ function formatRgbChannels(settings: TRgbSettings) {
     : [settings.dimension ?? "", ...settings.channels.map(String)];
 }
 
+// without the "+" of "1e+21", which URLSearchParams reads as a space
 function formatOptionalNumber(value: number | undefined) {
-  return value === undefined ? "" : String(value);
+  return value === undefined ? "" : String(value).replace("+", "");
+}
+
+function formatGeoJsonFields(
+  entry: Extract<TLayerUrlEntry, { kind: typeof LAYER_KINDS.GEOJSON }>
+) {
+  return [
+    formatFlag(entry.visible),
+    formatOpacity(entry.opacity),
+    encodeText(entry.url),
+    formatColor(entry.style.fillColor),
+    formatColor(entry.style.strokeColor),
+    String(entry.style.pointSize),
+    encodeText(entry.style.colorBy ?? ""),
+    entry.style.colormap,
+    formatOptionalNumber(entry.style.rangeLow),
+    formatOptionalNumber(entry.style.rangeHigh),
+  ];
 }
 
 function formatFields(entry: TLayerUrlEntry): string[] {
@@ -318,6 +436,8 @@ function formatFields(entry: TLayerUrlEntry): string[] {
         formatFlag(entry.options.land),
         formatFlag(entry.options.labels),
       ];
+    case LAYER_KINDS.GEOJSON:
+      return formatGeoJsonFields(entry);
   }
 }
 

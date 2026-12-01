@@ -354,6 +354,7 @@ const LAYER_ICONS: Record<TLayerKind, string> = {
   [LAYER_KINDS.VOLUME]: "fa-cloud",
   [LAYER_KINDS.RGB]: "fa-palette",
   [LAYER_KINDS.TEXTURE]: "fa-image",
+  [LAYER_KINDS.GEOJSON]: "fa-draw-polygon",
   [LAYER_KINDS.BASEMAP]: "fa-mask",
 };
 
@@ -384,6 +385,9 @@ const LAYER_PROPERTIES: Record<TLayerKind, TLayerProperties> = {
     ],
   },
   [LAYER_KINDS.BASEMAP]: {
+    buttons: [LAYER_BUTTONS.OPACITY, LAYER_BUTTONS.REMOVE],
+  },
+  [LAYER_KINDS.GEOJSON]: {
     buttons: [LAYER_BUTTONS.OPACITY, LAYER_BUTTONS.REMOVE],
   },
 };
