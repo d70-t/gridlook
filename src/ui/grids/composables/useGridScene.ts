@@ -46,6 +46,8 @@ import {
 import {
   handleKeyDown,
   isOrbitControlsBusy,
+  pinchZoom,
+  surfacePointAt,
   useSurfaceZoom,
 } from "@/lib/camera/OrbitControlsAddOn.ts";
 import { getRegionalCameraPosition } from "@/lib/camera/regionalCamera.ts";
@@ -735,9 +737,8 @@ export function useGridScene(options: UseGridSceneOptions) {
     cam.updateProjectionMatrix();
     controls.enablePan = false;
     // The globe is turned here (see globeCamera.ts): OrbitControls would
-    // keep north up and stop at the poles. With no action for one finger it
-    // also goes idle when a pinch ends with a finger still down, instead of
-    // taking that finger's moves for the pinch's.
+    // keep north up and stop at the poles. A pinch is zoomed here as well
+    // (see pinchZoom), which leaves OrbitControls no touch to act on.
     controls.enableRotate = false;
     controls.touches.ONE = null;
     controls.mouseButtons = {
@@ -951,6 +952,8 @@ export function useGridScene(options: UseGridSceneOptions) {
     );
     orbitControls.minDistance = GLOBE_MIN_CAMERA_DISTANCE;
     orbitControls.enablePan = false;
+    // two fingers zoom about the point between them (see pinchZoom)
+    orbitControls.touches.TWO = null;
 
     updateBaseSurface();
     configureCameraForProjection();
@@ -1129,7 +1132,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       if (
         camera &&
         orbitControls &&
-        !globeDrag &&
+        canvasPointers.size === 0 &&
         !isOrbitControlsBusy(orbitControls)
       ) {
         turnGlobeBy(camera, AUTO_ROTATION, northLocked());
@@ -1311,14 +1314,49 @@ export function useGridScene(options: UseGridSceneOptions) {
     );
   }
 
-  // The pointers pressed on the globe and where each last was.
-  const globePointers = new Map<number, THREE.Vector2>();
+  // The pointers pressed on the canvas and where each last was.
+  const canvasPointers = new Map<number, THREE.Vector2>();
+  // A pinch: where the middle between its two fingers last was and the
+  // surface point it holds there, if that is on the surface; how far apart
+  // the fingers were and how far off the camera when it began.
+  let pinch:
+    | {
+        cursor: THREE.Vector2;
+        anchor: THREE.Vector3 | null;
+        spacing: number;
+        distance: number;
+      }
+    | undefined = undefined;
+  // Fingers closer together than this, in half heights of the canvas, count
+  // as this far apart: the spacing of two that touch is mostly noise.
+  const PINCH_MIN_SPACING = 0.05;
 
-  /** Hold the globe with the one pointer that is down, if it is just one. */
-  function holdGlobe(timeStamp: number) {
-    const [[pointerId, cursor] = []] = globePointers;
+  /** The middle between the two fingers of a pinch and how far apart they are. */
+  function pinchFingers() {
+    const [a, b] = [...canvasPointers.values()];
+    return {
+      cursor: a.clone().add(b).multiplyScalar(0.5),
+      spacing: Math.max(
+        PINCH_MIN_SPACING,
+        Math.hypot((a.x - b.x) * camera!.aspect, a.y - b.y)
+      ),
+    };
+  }
+
+  /**
+   * Take hold with the pointers that are down: of the globe with one, of the
+   * point between them with two, a pinch, on the globe or a flat map. More
+   * than two hold nothing.
+   */
+  function takeHold(timeStamp: number) {
+    const [[pointerId, cursor] = []] = canvasPointers;
+    const isFlat = projectionHelper.value.isFlat;
     globeDrag =
-      camera && pointerId !== undefined && cursor && globePointers.size === 1
+      camera &&
+      !isFlat &&
+      pointerId !== undefined &&
+      cursor &&
+      canvasPointers.size === 1
         ? {
             pointerId,
             cursor,
@@ -1326,6 +1364,32 @@ export function useGridScene(options: UseGridSceneOptions) {
             grabbed: globePointAt(camera, cursor),
           }
         : undefined;
+    pinch = undefined;
+    if (camera && orbitControls && canvasPointers.size === 2) {
+      const fingers = pinchFingers();
+      pinch = {
+        ...fingers,
+        anchor: surfacePointAt(orbitControls, fingers.cursor, isFlat),
+        distance: camera.position.distanceTo(orbitControls.target),
+      };
+    }
+  }
+
+  /** One move of a finger of a pinch (see pinchZoom). */
+  function movePinch(held: NonNullable<typeof pinch>) {
+    const { cursor, spacing } = pinchFingers();
+    held.anchor = pinchZoom(
+      orbitControls!,
+      held.anchor,
+      held.cursor,
+      cursor,
+      held.distance,
+      held.spacing / spacing,
+      projectionHelper.value.isFlat,
+      northLocked()
+    );
+    held.cursor = cursor;
+    drawPointerMove();
   }
 
   /**
@@ -1340,26 +1404,22 @@ export function useGridScene(options: UseGridSceneOptions) {
   }
 
   function onGlobePointerDown(event: PointerEvent) {
-    if (
-      event.button !== 0 ||
-      projectionHelper.value.isFlat ||
-      isDisplayMode.value
-    ) {
+    if (event.button !== 0 || isDisplayMode.value) {
       return;
     }
-    // A second finger makes it a pinch, which OrbitControls zooms with.
+    // A second finger makes it a pinch, which lets go of the globe.
     globeGlide.set(0, 0, 0);
     if (event.isPrimary) {
       // the first pointer of a gesture: one whose release never arrived
       // would otherwise count as a finger still down for good
-      globePointers.clear();
+      canvasPointers.clear();
     }
-    globePointers.set(event.pointerId, canvasCursor(event));
-    holdGlobe(event.timeStamp);
+    canvasPointers.set(event.pointerId, canvasCursor(event));
+    takeHold(event.timeStamp);
   }
 
   function onGlobePointerMove(event: PointerEvent) {
-    if (!globePointers.has(event.pointerId)) {
+    if (!canvasPointers.has(event.pointerId)) {
       return;
     }
     if (event.pointerType !== "touch" && (event.buttons & 1) === 0) {
@@ -1368,7 +1428,11 @@ export function useGridScene(options: UseGridSceneOptions) {
       return;
     }
     const cursor = canvasCursor(event);
-    globePointers.set(event.pointerId, cursor);
+    canvasPointers.set(event.pointerId, cursor);
+    if (pinch) {
+      movePinch(pinch);
+      return;
+    }
     if (!camera || globeDrag?.pointerId !== event.pointerId) {
       return;
     }
@@ -1416,7 +1480,7 @@ export function useGridScene(options: UseGridSceneOptions) {
   }
 
   function onGlobePointerUp(event: PointerEvent) {
-    if (!globePointers.delete(event.pointerId)) {
+    if (!canvasPointers.delete(event.pointerId)) {
       return;
     }
     if (
@@ -1425,8 +1489,9 @@ export function useGridScene(options: UseGridSceneOptions) {
     ) {
       globeGlide.set(0, 0, 0);
     }
-    // The finger left of a pinch takes hold of the globe again.
-    holdGlobe(event.timeStamp);
+    // The finger left of a pinch takes hold of the globe again; the two left
+    // of three pinch anew.
+    takeHold(event.timeStamp);
   }
 
   function setupInteractionListeners() {

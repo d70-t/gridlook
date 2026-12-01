@@ -283,9 +283,9 @@ const CANVAS = { left: 0, top: 0, width: 800, height: 600 };
 const LEFT_HELD = { pointerId: 1, buttons: 1 };
 
 /** A globe scene with a canvas, and the listeners it put on that canvas. */
-function setupGlobeDrag() {
+function setupGlobeDrag(saved?: TSceneSetupOptions) {
   vi.mocked(useEventListener).mockClear();
-  const setup = setupRegionalScene();
+  const setup = setupRegionalScene(saved);
   setup.grid.canvas.value = {
     getBoundingClientRect: () => CANVAS,
   } as HTMLCanvasElement;
@@ -594,77 +594,278 @@ it("lets go of the globe on a move with no button down, its release lost", () =>
   scope.stop();
 });
 
-// eslint-disable-next-line max-lines-per-function
-it("goes back to the grab with the finger a pinch leaves down", async () => {
-  const { grid, scope, camera, fire } = setupGlobeDrag();
-  const canvas = grid.getRenderer()!.domElement;
+const cursorAt = (x: number, y: number) =>
+  new THREE.Vector2((x / CANVAS.width) * 2 - 1, 1 - (y / CANVAS.height) * 2);
+
+/**
+ * Fingers on the canvas of a scene as a browser reports them, a frame apart:
+ * a pointer event and the touch event that goes with it, each to every
+ * listener the scene has for it.
+ */
+function touchesOn() {
+  const fireAll = (type: string, event: object) =>
+    vi
+      .mocked(useEventListener)
+      .mock.calls.filter((args) => args[1] === type)
+      .forEach((args) => (args.at(2) as (event: object) => void)(event));
+  const down = new Map<number, { clientX: number; clientY: number }>();
+  const touchTypes: Record<string, string> = {
+    pointerdown: "touchstart",
+    pointermove: "touchmove",
+    pointerup: "touchend",
+    pointercancel: "touchcancel",
+  };
   let timeStamp = 0;
-  /** A touch event, to the scene's listeners and to OrbitControls' own. */
-  const touch = (type: string, pointerId: number, x: number, y: number) => {
-    const event = Object.assign(new Event(type), {
+  return (
+    type: string,
+    pointerId: number,
+    clientX: number,
+    clientY: number
+  ) => {
+    const isPrimary = down.size === 0;
+    if (type === "pointerup" || type === "pointercancel") {
+      down.delete(pointerId);
+    } else {
+      down.set(pointerId, { clientX, clientY });
+    }
+    fireAll(type, {
       pointerId,
       pointerType: "touch",
+      isPrimary,
       button: 0,
-      clientX: x,
-      clientY: y,
-      pageX: x,
-      pageY: y,
+      clientX,
+      clientY,
+      timeStamp: (timeStamp += 16),
     });
-    Object.defineProperty(event, "timeStamp", { value: (timeStamp += 100) });
-    fire(type, event);
-    (type === "pointerdown" ? canvas : canvas.ownerDocument).dispatchEvent(
-      event
-    );
+    fireAll(touchTypes[type], {
+      touches: [...down.values()],
+      changedTouches: [{ clientX, clientY }],
+      preventDefault() {},
+    });
   };
-  const cursorAt = (x: number, y: number) =>
-    new THREE.Vector2((x / CANVAS.width) * 2 - 1, 1 - (y / CANVAS.height) * 2);
-  setGlobeView(camera, { lat: -80, lon: 30, bearing: 140 }, 4);
-  grid.redraw();
+}
 
-  touch("pointerdown", 1, 300, 300);
-  touch("pointerdown", 2, 500, 300);
-  const below = camera.position.clone().normalize();
-  touch("pointermove", 2, 600, 300);
-  // a pinch: closer, about the centre of the view, and nothing grabbed
-  expect(camera.position.length()).toBeLessThan(3.9);
-  expect(camera.position.clone().normalize().distanceTo(below)).toBeLessThan(
-    1e-12
-  );
-  // the rotation waits for the pinch
-  grid.toggleRotate();
-  await vi.advanceTimersByTimeAsync(160);
-  expect(camera.position.clone().normalize().distanceTo(below)).toBeLessThan(
-    1e-12
-  );
-  grid.toggleRotate();
+/** The point of the flat map under a place of the canvas. */
+function mapPointAt(camera: THREE.Camera, x: number, y: number) {
+  camera.updateMatrixWorld();
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(cursorAt(x, y), camera);
+  return raycaster.ray.intersectPlane(
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), 0),
+    new THREE.Vector3()
+  )!;
+}
 
-  touch("pointerup", 2, 600, 300);
-  const altitude = camera.position.length();
-  const grabbed = globePointAt(camera, cursorAt(300, 300))!;
-  for (const x of [320, 350, 390]) {
-    touch("pointermove", 1, x, 310);
-    expect(
-      globePointAt(camera, cursorAt(x, 310))!.distanceTo(grabbed)
-    ).toBeLessThan(1e-9);
-    expect(camera.position.length()).toBeCloseTo(altitude, 12);
+it.each([
+  { name: "the globe", bearing: 30 },
+  { name: "the globe locked north up", bearing: 0, northLocked: true },
+  { name: "a flat map", flat: true },
+])(
+  "zooms $name about the point between two fingers and moves it with them",
+  // eslint-disable-next-line max-lines-per-function
+  ({ bearing, northLocked, flat }) => {
+    const { grid, scope, camera } = setupGlobeDrag({ flat, northLocked });
+    try {
+      const touch = touchesOn();
+      if (!flat) {
+        setGlobeView(camera, { lat: 40, lon: 10, bearing }, 4);
+      }
+      grid.redraw();
+      const under = (x: number, y: number) =>
+        flat ? mapPointAt(camera, x, y) : globePointAt(camera, cursorAt(x, y))!;
+      const height = () =>
+        flat ? camera.position.z : camera.position.length() - 1;
+
+      touch("pointerdown", 1, 500, 200);
+      touch("pointerdown", 2, 600, 260);
+      const anchor = under(550, 230);
+      const start = height();
+      // the fingers spread about the point between them, one at a time
+      for (let step = 1; step <= 6; step++) {
+        touch("pointermove", 1, 500 - 10 * step, 200 - 6 * step);
+        touch("pointermove", 2, 600 + 10 * step, 260 + 6 * step);
+        expect(under(550, 230).distanceTo(anchor)).toBeLessThan(1e-9);
+      }
+      // to 2.2 times their spacing
+      expect(height()).toBeCloseTo(start / 2.2, 9);
+      // and both go the same way
+      for (let step = 1; step <= 6; step++) {
+        touch("pointermove", 1, 440 - 15 * step, 164 + 10 * step);
+        touch("pointermove", 2, 660 - 15 * step, 296 + 10 * step);
+        expect(
+          under(550 - 15 * step, 230 + 10 * step).distanceTo(anchor)
+        ).toBeLessThan(1e-9);
+      }
+      expect(height()).toBeCloseTo(start / 2.2, 9);
+      if (northLocked) {
+        expect(roundBearing(getGlobeView(camera).bearing)).toBe(0);
+      }
+      // closed onto one spot the fingers count as a little apart, and
+      // spread again as they were the view is as far off as it was
+      touch("pointermove", 1, 460, 290);
+      touch("pointermove", 2, 460, 290);
+      expect(height()).toBeGreaterThan(start);
+      expect(camera.position.toArray().every(Number.isFinite)).toBe(true);
+      touch("pointermove", 1, 350, 224);
+      touch("pointermove", 2, 570, 356);
+      expect(height()).toBeCloseTo(start / 2.2, 9);
+      expect(under(460, 290).distanceTo(anchor)).toBeLessThan(1e-9);
+      touch("pointerup", 1, 350, 224);
+      if (flat) {
+        // the finger left on a map moves nothing until it is lifted
+        const left = camera.position.clone();
+        touch("pointermove", 2, 500, 300);
+        expect(camera.position.distanceTo(left)).toBe(0);
+      }
+      touch("pointerup", 2, 570, 356);
+    } finally {
+      scope.stop();
+    }
   }
+);
 
-  // the second finger back down: a pinch again, and no grab beside it
-  touch("pointerdown", 2, 500, 300);
-  const direction = camera.position.clone().normalize();
-  touch("pointermove", 1, 300, 310);
-  touch("pointermove", 2, 450, 300);
-  expect(camera.position.length()).not.toBeCloseTo(altitude, 3);
-  expect(
-    camera.position.clone().normalize().distanceTo(direction)
-  ).toBeLessThan(1e-12);
-  // and nothing glides when both are lifted
-  touch("pointerup", 1, 300, 310);
-  touch("pointerup", 2, 450, 300);
-  const lifted = camera.position.clone();
-  await vi.advanceTimersByTimeAsync(500);
-  expect(camera.position.distanceTo(lifted)).toBeLessThan(1e-12);
-  scope.stop();
+// eslint-disable-next-line max-lines-per-function
+it("hands over between a drag and a pinch without a jump, and goes on drawing", async () => {
+  const { grid, scope, camera, fire } = setupGlobeDrag();
+  try {
+    const touch = touchesOn();
+    const render = vi.spyOn(grid.getRenderer()!, "render");
+    /** The frames drawn within a tenth of a second from now. */
+    const frames = async () => {
+      render.mockClear();
+      await vi.advanceTimersByTimeAsync(100);
+      return render.mock.calls.length;
+    };
+    const under = (x: number, y: number) =>
+      globePointAt(camera, cursorAt(x, y))!;
+    /** What an event does to the camera: how far it turns and dollies it. */
+    const turnedBy = (act: () => void) => {
+      const before = camera.clone();
+      act();
+      return (
+        camera.quaternion.angleTo(before.quaternion) +
+        Math.abs(camera.position.length() - before.position.length())
+      );
+    };
+    setGlobeView(camera, { lat: -60, lon: 30, bearing: 140 }, 4);
+    grid.redraw();
+
+    // a second finger lands on a drag that would glide on: a pinch, no glide
+    touch("pointerdown", 1, 300, 300);
+    for (const x of [310, 320, 330]) {
+      touch("pointermove", 1, x, 300);
+      await vi.advanceTimersByTimeAsync(16);
+    }
+    expect(turnedBy(() => touch("pointerdown", 2, 500, 300))).toBeLessThan(
+      1e-12
+    );
+    const pinched = camera.clone();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(camera.quaternion.angleTo(pinched.quaternion)).toBeLessThan(1e-12);
+    const anchor = under(415, 300);
+    touch("pointermove", 2, 560, 320);
+    expect(under(445, 310).distanceTo(anchor)).toBeLessThan(1e-9);
+    expect(camera.position.length()).toBeLessThan(4);
+    // the rotation waits for the pinch
+    const waiting = camera.clone();
+    grid.toggleRotate();
+    await vi.advanceTimersByTimeAsync(160);
+    expect(camera.quaternion.angleTo(waiting.quaternion)).toBeLessThan(1e-12);
+    grid.toggleRotate();
+
+    // A finger lifts: the other takes hold of what is under it, and its
+    // moves are drawn, also after it rested till the frames had stopped.
+    expect(turnedBy(() => touch("pointerup", 2, 560, 320))).toBeLessThan(1e-12);
+    await vi.advanceTimersByTimeAsync(1000);
+    const altitude = camera.position.length();
+    const grabbed = under(330, 300);
+    for (const x of [340, 370, 410]) {
+      touch("pointermove", 1, x, 310);
+      expect(under(x, 310).distanceTo(grabbed)).toBeLessThan(1e-9);
+      expect(camera.position.length()).toBeCloseTo(altitude, 12);
+    }
+    expect(await frames()).toBeGreaterThan(0);
+
+    // a third finger: nothing is held, whichever of them moves
+    expect(turnedBy(() => touch("pointerdown", 2, 500, 300))).toBeLessThan(
+      1e-12
+    );
+    expect(turnedBy(() => touch("pointerdown", 3, 600, 400))).toBeLessThan(
+      1e-12
+    );
+    expect(turnedBy(() => touch("pointermove", 1, 380, 280))).toBeLessThan(
+      1e-12
+    );
+    expect(turnedBy(() => touch("pointermove", 3, 640, 420))).toBeLessThan(
+      1e-12
+    );
+    // it is cancelled: the two that are left pinch anew, and that is drawn
+    expect(turnedBy(() => touch("pointercancel", 3, 640, 420))).toBeLessThan(
+      1e-12
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    const between = under(440, 290);
+    touch("pointermove", 1, 360, 290);
+    expect(under(430, 295).distanceTo(between)).toBeLessThan(1e-9);
+    expect(camera.position.length()).not.toBeCloseTo(altitude, 6);
+    expect(await frames()).toBeGreaterThan(0);
+
+    // both lifted, nothing glides and the frames stop
+    touch("pointerup", 1, 360, 290);
+    touch("pointerup", 2, 500, 300);
+    const lifted = camera.clone();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(camera.quaternion.angleTo(lifted.quaternion)).toBeLessThan(1e-12);
+    expect(await frames()).toBe(0);
+
+    // a pinch whose releases never arrived leaves the next finger a drag
+    for (const [pointerId, clientX] of [
+      [4, 300],
+      [5, 500],
+      [6, 400],
+    ]) {
+      fire("pointerdown", {
+        pointerId,
+        pointerType: "touch",
+        isPrimary: pointerId !== 5,
+        button: 0,
+        clientX,
+        clientY: 300,
+        timeStamp: 9000 + pointerId,
+      });
+    }
+    const held = under(400, 300);
+    const distance = camera.position.length();
+    fire("pointermove", {
+      pointerId: 6,
+      pointerType: "touch",
+      clientX: 430,
+      clientY: 320,
+      timeStamp: 9016,
+    });
+    expect(under(430, 320).distanceTo(held)).toBeLessThan(1e-9);
+    expect(camera.position.length()).toBeCloseTo(distance, 12);
+    expect(await frames()).toBeGreaterThan(0);
+  } finally {
+    scope.stop();
+  }
+});
+
+it("leaves a presenter display's camera alone under a pinch", () => {
+  isDisplayMode.value = true;
+  try {
+    const { scope, camera } = setupGlobeDrag({ alt: "9000000" });
+    const touch = touchesOn();
+    const before = camera.clone();
+    touch("pointerdown", 1, 300, 300);
+    touch("pointerdown", 2, 500, 300);
+    touch("pointermove", 2, 600, 340);
+    expect(camera.position.distanceTo(before.position)).toBe(0);
+    expect(camera.quaternion.angleTo(before.quaternion)).toBe(0);
+    scope.stop();
+  } finally {
+    isDisplayMode.value = false;
+  }
 });
 
 it("opens north up from a centre and from a preset", async () => {

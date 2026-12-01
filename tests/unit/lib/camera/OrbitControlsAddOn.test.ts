@@ -18,6 +18,8 @@ import {
 } from "@/lib/camera/globeCamera.ts";
 import {
   handleKeyDown,
+  pinchZoom,
+  surfacePointAt,
   useSurfaceZoom,
 } from "@/lib/camera/OrbitControlsAddOn.ts";
 
@@ -546,4 +548,215 @@ it("steps a locked view in latitude and longitude with the arrow keys", () => {
   }
   expect(view.lat).toBeCloseTo(90, 6);
   expect(view.lon).toBeCloseTo(20, 6);
+});
+
+/**
+ * A pinch whose fingers spread to `spread` times their spacing while the
+ * middle between them goes from `from` to `to`. Returns the point it holds.
+ */
+function pinch(
+  { camera, controls }: ReturnType<typeof globeAt>,
+  [from, to]: number[][],
+  spread: number,
+  { flat = false, locked = false, steps = 8 } = {}
+) {
+  let cursor = new Vector2(...from);
+  let anchor = surfacePointAt(controls, cursor, flat);
+  let before = camera.position.clone();
+  const distance = camera.position.distanceTo(controls.target);
+  for (let step = 1; step <= steps; step++) {
+    const next = new Vector2(...from).lerp(new Vector2(...to), step / steps);
+    const scale = spread ** (-step / steps);
+    anchor = pinchZoom(
+      controls,
+      anchor,
+      cursor,
+      next,
+      distance,
+      scale,
+      flat,
+      locked
+    );
+    cursor = next;
+    controls.update();
+    // no move of the fingers throws the camera about
+    expect(camera.position.toArray().every(Number.isFinite)).toBe(true);
+    if (!flat) {
+      expect(camera.position.angleTo(before)).toBeLessThan(1);
+    }
+    before = camera.position.clone();
+  }
+  return anchor;
+}
+
+it("zooms about the point between the fingers of a pinch and goes with them", () => {
+  const spot = [0.4, -0.3];
+  const moved = [-0.2, 0.25];
+  for (const locked of [false, true]) {
+    const scene = globeAt({ lat: 55, lon: 20, bearing: locked ? 0 : 77 }, 1.6);
+    scene.controls.maxDistance = 1000;
+    const { camera } = scene;
+    const anchor = globePointUnder(camera, spot)!;
+    // spreading zooms in on the spot, closing back out from it
+    expect(
+      pinch(scene, [spot, spot], 3, { locked })!.distanceTo(anchor)
+    ).toBeLessThan(1e-9);
+    expect(camera.position.length()).toBeCloseTo(1.2, 9);
+    expect(globePointUnder(camera, spot)!.distanceTo(anchor)).toBeLessThan(
+      1e-9
+    );
+    // both fingers going the same way take the globe with them
+    expect(
+      pinch(scene, [spot, moved], 1, { locked })!.distanceTo(anchor)
+    ).toBeLessThan(1e-9);
+    expect(camera.position.length()).toBeCloseTo(1.2, 9);
+    expect(globePointUnder(camera, moved)!.distanceTo(anchor)).toBeLessThan(
+      1e-9
+    );
+    // and both at once
+    pinch(scene, [moved, spot], 0.5, { locked });
+    expect(camera.position.length()).toBeCloseTo(1.4, 9);
+    expect(globePointUnder(camera, spot)!.distanceTo(anchor)).toBeLessThan(
+      1e-9
+    );
+    if (locked) {
+      expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
+    }
+  }
+
+  const map = mapAt(new Vector3(0.3, -0.2, 2));
+  const anchor = mapPointUnder(map.camera, spot);
+  pinch(map, [spot, spot], 4, { flat: true });
+  expect(map.camera.position.z).toBeCloseTo(0.5, 9);
+  expect(mapPointUnder(map.camera, spot).distanceTo(anchor)).toBeLessThan(1e-9);
+  pinch(map, [spot, moved], 0.5, { flat: true });
+  expect(map.camera.position.z).toBeCloseTo(1, 9);
+  expect(mapPointUnder(map.camera, moved).distanceTo(anchor)).toBeLessThan(
+    1e-9
+  );
+  // still straight above its target on the map
+  expect(map.controls.target.z).toBeCloseTo(0, 12);
+  expect(
+    Math.hypot(
+      map.camera.position.x - map.controls.target.x,
+      map.camera.position.y - map.controls.target.y
+    )
+  ).toBeLessThan(1e-5);
+});
+
+it("stops a pinch at the nearest and the farthest distance with the point held", () => {
+  const spot = [0.4, -0.3];
+  // on the globe as near as the camera goes
+  for (const locked of [false, true]) {
+    const scene = globeAt({ lat: -65, lon: -62, bearing: 0 }, 1.01);
+    const anchor = globePointUnder(scene.camera, spot)!;
+    for (const spread of [1e3, 1e9, 1]) {
+      expect(
+        pinch(scene, [spot, spot], spread, { locked })!.distanceTo(anchor)
+      ).toBeLessThan(1e-9);
+      expect(scene.camera.position.length()).toBeCloseTo(CAMERA_FLOOR, 12);
+      expect(
+        globePointUnder(scene.camera, spot)!.distanceTo(anchor)
+      ).toBeLessThan(1e-9);
+    }
+  }
+  // on a map at both ends
+  const map = mapAt(new Vector3(0.3, -0.2, 2));
+  map.controls.maxDistance = 200;
+  const anchor = mapPointUnder(map.camera, spot);
+  for (const [spread, height] of [
+    [1e9, 0.001],
+    [1e-9, 200],
+    [0, 200],
+  ]) {
+    pinch(map, [spot, spot], spread, { flat: true });
+    expect(map.camera.position.z).toBeCloseTo(height, 9);
+    expect(mapPointUnder(map.camera, spot).distanceTo(anchor)).toBeLessThan(
+      1e-6
+    );
+  }
+});
+
+it("zooms a pinch beside the globe about the centre of the view", () => {
+  const scene = globeAt({ lat: 30, lon: 20, bearing: 50 }, 30);
+  const { camera } = scene;
+  const direction = camera.position.clone().normalize();
+  const beside = [0.9, 0.9];
+  expect(globePointUnder(camera, beside)).toBeNull();
+  expect(pinch(scene, [beside, beside], 2)).toBeNull();
+  expect(camera.position.length()).toBeCloseTo(15.5, 9);
+  expect(
+    camera.position.clone().normalize().distanceTo(direction)
+  ).toBeLessThan(1e-12);
+  // moved there, the fingers turn the globe as one does beside it
+  expect(pinch(scene, [beside, [0.8, 0.9]], 1)).toBeNull();
+  expect(camera.position.length()).toBeCloseTo(15.5, 9);
+  expect(
+    camera.position.clone().normalize().distanceTo(direction)
+  ).toBeGreaterThan(1e-3);
+  // and coming onto the globe they hold it from where they do
+  const onto = [0.1, 0.2];
+  const anchor = pinch(scene, [[0.8, 0.9], onto], 1)!;
+  pinch(scene, [onto, [0.3, 0.1]], 2);
+  expect(globePointUnder(camera, [0.3, 0.1])!.distanceTo(anchor)).toBeLessThan(
+    1e-9
+  );
+});
+
+it("ends a pinch closed and spread again where it began, also past the limits", () => {
+  const spot = new Vector2(0.4, -0.3);
+  for (const flat of [false, true]) {
+    const { camera, controls } = flat
+      ? mapAt(new Vector3(0.3, -0.2, 2))
+      : globeAt({ lat: 30, lon: 20, bearing: 50 }, 3);
+    controls.maxDistance = 5;
+    const distance = camera.position.distanceTo(controls.target);
+    const anchor = surfacePointAt(controls, spot, flat)!;
+    // closed to a twentieth of the spacing, far past the farthest distance
+    for (const scale of [4, 20, 4, 1]) {
+      pinchZoom(controls, anchor, spot, spot, distance, scale, flat);
+      controls.update();
+      expect(camera.position.distanceTo(controls.target)).toBeCloseTo(
+        scale > 1 ? 5 : distance,
+        9
+      );
+    }
+    expect(
+      surfacePointAt(controls, spot, flat)!.distanceTo(anchor)
+    ).toBeLessThan(1e-9);
+  }
+});
+
+it("turns a locked view beside a pole with neither a wheel step nor a pinch across it", () => {
+  const view = { lat: 90, lon: 20, bearing: 0 };
+  const turns = [-0.01, 0.01].map((y) => {
+    // a wheel step has no way for the view to go: towards the centre
+    const wheeled = globeAt(view, 3, true);
+    wheel(wheeled.controls, [0.3, y], -100);
+    const plain = globeAt(view, 3);
+    centreZoom(plain.controls, -100);
+    expect(
+      wheeled.camera.quaternion.angleTo(plain.camera.quaternion)
+    ).toBeLessThan(1e-9);
+    expect(wheeled.camera.position.length()).toBeLessThan(3);
+
+    // a pinch across the view goes round the pole as a drag does
+    const { camera, controls } = globeAt(view, 3, true);
+    let cursor = new Vector2(0.3, y);
+    let anchor = surfacePointAt(controls, cursor, false);
+    const start = camera.quaternion.clone();
+    for (let step = 1; step <= 20; step++) {
+      const next = new Vector2(0.3 - 0.03 * step, y);
+      const before = camera.quaternion.clone();
+      const moved = globePointUnder(camera, [next.x, y])!.angleTo(
+        globePointUnder(camera, [cursor.x, y])!
+      );
+      anchor = pinchZoom(controls, anchor, cursor, next, 3, 1, false, true);
+      cursor = next;
+      expect(camera.quaternion.angleTo(before)).toBeLessThan(4 * moved + 1e-6);
+    }
+    return camera.quaternion.angleTo(start);
+  });
+  expect(turns[0]).toBeGreaterThan(0.05);
+  expect(turns[0]).toBeCloseTo(turns[1], 6);
 });
