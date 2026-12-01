@@ -10,6 +10,7 @@ vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
   useGridOverlays: () => ({
     updateTextureLayers: vi.fn(),
     updateBasemap: vi.fn(),
+    updateGeoJsonLayers: vi.fn(),
   }),
 }));
 

@@ -92,6 +92,8 @@ import {
 } from "@/ui/overlays/controls/useTimeAnimation.ts";
 import GlobeControls from "@/ui/overlays/Controls.vue";
 import DistanceScale from "@/ui/overlays/DistanceScale.vue";
+import GeoJsonHoverReadout from "@/ui/overlays/GeoJsonHoverReadout.vue";
+import GeoJsonLegend from "@/ui/overlays/GeoJsonLegend.vue";
 import HoverReadout from "@/ui/overlays/HoverReadout.vue";
 import InfoPanel from "@/ui/overlays/InfoPanel.vue";
 
@@ -867,6 +869,8 @@ useEventListener(window, "keydown", (e: KeyboardEvent) => {
         :is-rotated="detectedGridType === GRID_TYPES.REGULAR_ROTATED"
       />
       <HoverReadout v-if="detectedGridType !== undefined" />
+      <GeoJsonHoverReadout v-if="detectedGridType !== undefined" />
+      <GeoJsonLegend v-if="detectedGridType !== undefined" />
       <DistanceScale v-if="detectedGridType !== undefined" />
       <BasemapAttribution v-if="detectedGridType !== undefined" />
     </div>
