@@ -20,6 +20,8 @@ stores, Icechunk repositories, Kerchunk reference files and NetCDF files.
 - [Supported grid types](grid-types.md) — grid families, automatic detection,
   and alternative renderers.
 - [URL parameters](url-parameters.md) — view settings stored in the URL.
+- [GeoJSON layers](geojson-layers.md) — polygons, lines and points from a file
+  or URL as a layer, styled and colored by their properties.
 - [JupyterLab / JupyterHub](../jupyter/README.md) — `pip install jupyter-gridlook`
   serves the viewer inside a Jupyter server, adds a **Gridlook** launcher card
   and an **Open with Gridlook** entry to the file browser's context menu (a
@@ -52,8 +54,8 @@ stores, Icechunk repositories, Kerchunk reference files and NetCDF files.
 - Use the 3D globe or one of several flat projections, scientific colormaps,
   histograms, range selection, auto-contrast, hover readout, a distance scale,
   and snapshot export.
-- Add basemaps, coastlines, graticules, image layers, animated streamlines,
-  and volume renderings of 3D variables.
+- Add basemaps, coastlines, graticules, image layers, GeoJSON layers, animated
+  streamlines, and volume renderings of 3D variables.
 - Share the dataset, variable, projection, and view parameters through a URL
   (remote datasets only; see [Open a dataset](#open-a-dataset)).
 - Browse grouped datasets through catalogs or follow a running simulation in
@@ -96,6 +98,10 @@ stores, Icechunk repositories, Kerchunk reference files and NetCDF files.
   out to land or sea.
 - Create a GeoTIFF image layer from the currently loaded data, add it to the
   layer stack, and download it.
+- Add GeoJSON from a file, by drag and drop, or from a URL: polygons, lines
+  and points with their own colors, colored by a numeric property if
+  wanted, and with their properties shown on hover; see
+  [GeoJSON layers](geojson-layers.md).
 - Animate streamlines of a vector field, optionally on top of its magnitude;
   see the [controls guide](Controls.md#flow-streamlines).
 - Render 3D variables as volumes on HEALPix, regular, rotated regular, and
