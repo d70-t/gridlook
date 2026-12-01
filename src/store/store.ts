@@ -57,6 +57,15 @@ export type THoveredGridPoint = {
   screenY: number;
 };
 
+// What a press of the `North` action does next.
+export const NORTH_STEPS = {
+  NORTH: "north",
+  LOCK: "lock",
+  UNLOCK: "unlock",
+} as const;
+
+export type TNorthStep = (typeof NORTH_STEPS)[keyof typeof NORTH_STEPS];
+
 export const LAYER_KINDS = {
   COASTLINES: "coastlines",
   GRATICULES: "graticules",
@@ -258,6 +267,12 @@ export const useGlobeControlStore = defineStore("globeControl", {
       projectionMode: PROJECTION_TYPES.NEARSIDE_PERSPECTIVE as TProjectionType,
       projectionCenter: { lat: 0, lon: 0 } as TProjectionCenter,
       isRotating: false,
+      // compass direction of screen-up below the globe camera, as rendered
+      bearing: 0,
+      // whether the globe's view is locked north up
+      northLocked: false,
+      // counts the requests to turn the globe north up
+      northResetRequest: 0 as number,
       hoverEnabled: false,
       hoveredGridPoint: undefined as THoveredGridPoint | undefined,
       distanceScale: null as TDistanceScale | null,
@@ -333,6 +348,13 @@ export const useGlobeControlStore = defineStore("globeControl", {
     };
   },
   getters: {
+    // north up, then locked so, then free to turn again
+    northStep(state): TNorthStep {
+      if (state.northLocked) {
+        return NORTH_STEPS.UNLOCK;
+      }
+      return state.bearing === 0 ? NORTH_STEPS.LOCK : NORTH_STEPS.NORTH;
+    },
     // Tile providers require their attribution to be visible on the map.
     basemapAttribution(state): string | undefined {
       const visible = state.layerStack.some(
@@ -653,6 +675,24 @@ export const useGlobeControlStore = defineStore("globeControl", {
     },
     requestGridExport() {
       this.gridExportRequest++;
+    },
+    requestNorthReset() {
+      this.northResetRequest++;
+    },
+    /** Turn the globe's view north up and lock it so, or let it turn again. */
+    toggleNorthLock() {
+      this.northLocked = !this.northLocked;
+      if (this.northLocked) {
+        this.requestNorthReset();
+      }
+    },
+    /** The `North` action: a press takes its next step. */
+    stepNorthAction() {
+      if (this.northStep === NORTH_STEPS.NORTH) {
+        this.requestNorthReset();
+      } else {
+        this.toggleNorthLock();
+      }
     },
     setStreamlinePair(pair?: TVectorVariablePair) {
       this.streamlinePair = pair;
