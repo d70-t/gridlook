@@ -1,11 +1,10 @@
 import { PerspectiveCamera, Vector2, Vector3 } from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { expect, it } from "vitest";
 
 import {
   dragGlobe,
+  followGlobe,
   getGlobeView,
-  glideGlobe,
   globePointAt,
   holdGlobePoint,
   roundBearing,
@@ -278,73 +277,69 @@ it("starts a drag off the globe and takes hold where it comes onto it", () => {
   expect(previous).toBeGreaterThan(0);
 });
 
-it("glides on from a drag as the damped OrbitControls did, to a full stop", () => {
-  for (const frames of [3, 200]) {
-    const rate = 0.004;
-    // before: OrbitControls turning a north-up camera about the axis, damped
-    const damped = cameraAt({ lat: 0, lon: 0, bearing: 0 }, 3);
-    const controls = new OrbitControls(damped);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    // now: the drag turns the camera itself and leaves the rest pending
-    const camera = cameraAt({ lat: 0, lon: 0, bearing: 0 }, 3);
-    const pending = new Vector3();
-    for (let frame = 0; frame < frames; frame++) {
-      // turns and updates
-      controls.rotateLeft(rate);
-      turnGlobeBy(camera, new Vector3(0, 0, -rate));
-      pending.z -= rate;
-      glideGlobe(camera, pending, true);
-    }
-    expect(getGlobeView(camera).lon).toBeCloseTo(
-      (-frames * rate * 180) / Math.PI
-    );
-    const released = getGlobeView(camera).lon;
-    const left = (pending.z * 180) / Math.PI;
-    // at a steady rate: 11.5 frames of it
-    expect(pending.z / -rate).toBeCloseTo(frames === 200 ? 11.5 : 2.55, 1);
-    let before = getGlobeView(damped).lon;
-    let updates = 0;
-    while (pending.lengthSq() > 0) {
-      const last = getGlobeView(camera).lon;
-      glideGlobe(camera, pending, false);
-      controls.update();
-      // frame for frame the turn the damping gave, but for the last one,
-      // which the damping would follow with ever smaller ones
-      expect(getGlobeView(camera).lon - last).toBeCloseTo(
-        pending.lengthSq() > 0 ? getGlobeView(damped).lon - before : 0,
-        9
-      );
-      before = getGlobeView(damped).lon;
-      expect(++updates).toBeLessThan(200);
-    }
-    expect(updates).toBeGreaterThan(50);
-    // all of what was pending, less the part too slow to see
-    expect(getGlobeView(camera).lon - released).toBeCloseTo(left, 2);
-    const rest = camera.clone();
-    for (let frame = 0; frame < 10; frame++) {
-      glideGlobe(camera, pending, false);
-    }
-    expect(camera.position.equals(rest.position)).toBe(true);
-    expect(camera.quaternion.equals(rest.quaternion)).toBe(true);
-    expect(camera.up.equals(rest.up)).toBe(true);
+/** Follow `target` frame by frame till there; returns the frames it took. */
+function followTill(
+  camera: PerspectiveCamera,
+  target: PerspectiveCamera,
+  seconds: number,
+  northLocked = false,
+  check = () => {}
+) {
+  let frames = 1;
+  let off = turnBetween(camera, target);
+  while (!followGlobe(camera, target, seconds, northLocked)) {
+    // closer every frame, never beyond
+    expect(turnBetween(camera, target)).toBeLessThan(off);
+    off = turnBetween(camera, target);
+    check();
+    expect(++frames).toBeLessThan(2000);
   }
+  return frames;
+}
+
+it("follows a drag by the time gone, whatever the frame rate, to a full stop", () => {
+  const start = { lat: 20, lon: 10, bearing: 30 };
+  const target = cameraAt(start, 3);
+  turnGlobeBy(target, new Vector3(0.2, -0.1, 0.3));
+  // half a second at 60 and at 144 frames a second leaves the same way to go
+  const left = [60, 144].map((rate) => {
+    const camera = cameraAt(start, 3);
+    for (let frame = 0; frame < rate / 2; frame++) {
+      followGlobe(camera, target, 1 / rate);
+    }
+    return turnBetween(camera, target);
+  });
+  expect(left[0]).toBeGreaterThan(1e-4);
+  expect(left[1]).toBeCloseTo(left[0], 12);
+  // no time, no move
+  const camera = cameraAt(start, 3);
+  const before = camera.clone();
+  expect(followGlobe(camera, target, 0)).toBe(false);
+  expect(camera.position.distanceTo(before.position)).toBeLessThan(1e-15);
+  // there in the end, exactly, and still from then on
+  expect(followTill(camera, target, 1 / 60)).toBeGreaterThan(30);
+  expect(turnBetween(camera, target)).toBeLessThan(1e-9);
+  expect(camera.position.length()).toBeCloseTo(3, 12);
+  const rest = camera.clone();
+  for (let frame = 0; frame < 10; frame++) {
+    expect(followGlobe(camera, target, 1 / 60)).toBe(true);
+  }
+  expect(camera.position.distanceTo(rest.position)).toBeLessThan(1e-12);
+  expect(camera.up.distanceTo(rest.up)).toBeLessThan(1e-12);
 });
 
-it("glides across a pole with a rolled view, and not when held still", () => {
+it("follows across a pole with a rolled view", () => {
   const camera = cameraAt({ lat: 89, lon: 10, bearing: 200 }, 1.5);
   const axis = new Vector3(0, 1, 0);
-  const pending = axis.clone().multiplyScalar(-0.3);
-  let updates = 0;
-  while (pending.lengthSq() > 0) {
-    glideGlobe(camera, pending, false);
-    expect(camera.position.dot(axis)).toBeCloseTo(
-      cameraAt({ lat: 89, lon: 10, bearing: 0 }, 1.5).position.y,
-      12
-    );
+  const target = camera.clone();
+  turnGlobeBy(target, axis.clone().multiplyScalar(-0.3));
+  const plane = camera.position.dot(axis);
+  followTill(camera, target, 1 / 60, false, () => {
+    // on the great circle between them, at the same altitude
+    expect(camera.position.dot(axis)).toBeCloseTo(plane, 12);
     expect(camera.position.length()).toBeCloseTo(1.5, 12);
-    expect(++updates).toBeLessThan(200);
-  }
+  });
+  expect(turnBetween(camera, target)).toBeLessThan(1e-9);
   // 0.3 rad on from 1 degree short of the pole, the bearing turning with it
   const view = getGlobeView(camera);
   expect(view.lat).toBeLessThan(75);
@@ -352,16 +347,6 @@ it("glides across a pole with a rolled view, and not when held still", () => {
   const forward = camera.getWorldDirection(new Vector3());
   expect(forward.angleTo(camera.position)).toBeCloseTo(Math.PI, 6);
   expect(camera.up.dot(camera.position)).toBeCloseTo(0, 12);
-
-  // a pointer that stopped: the turn pending drains without moving the camera
-  pending.set(0, 0, 0.3);
-  const held = camera.clone();
-  for (let frame = 0; frame < 200; frame++) {
-    glideGlobe(camera, pending, true);
-  }
-  glideGlobe(camera, pending, false);
-  expect(pending.lengthSq()).toBe(0);
-  expect(camera.position.equals(held.position)).toBe(true);
 });
 
 it("reads a small turn as small whichever sign the camera quaternions have", () => {
@@ -507,26 +492,23 @@ it("steps a locked view in latitude and longitude, as far as the poles", () => {
   expect(view.lon).toBeCloseTo(10 + step, 6);
 });
 
-it("turns and glides a locked view by what keeps north up", () => {
+it("turns a locked view and follows it by what keeps north up", () => {
   // about the globe's axis all of the turn is longitude
-  const camera = cameraAt({ lat: -65, lon: -62, bearing: 0 }, 3);
+  const camera = cameraAt({ lat: -65, lon: 170, bearing: 0 }, 3);
   turnGlobeBy(camera, new Vector3(0, 0, 0.5), true);
-  const free = cameraAt({ lat: -65, lon: -62, bearing: 0 }, 3);
+  const free = cameraAt({ lat: -65, lon: 170, bearing: 0 }, 3);
   turnGlobeBy(free, new Vector3(0, 0, 0.5));
   expect(turnBetween(camera, free)).toBeLessThan(1e-7);
-  // a glide towards the pole and round it keeps north up, stops at the pole
-  // and ends
-  const pending = new Vector3(0.883, 0.469, 0.6);
-  let frames = 0;
-  while (pending.length() > 0) {
-    glideGlobe(camera, pending, false, true);
+  // towards the pole and on round the date line, the shorter way: north up
+  // all the way, the longitude never by 0
+  const target = cameraAt({ lat: -88, lon: -150, bearing: 0 }, 3);
+  followTill(camera, target, 1 / 60, true, () => {
     expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
     expect(camera.position.length()).toBeCloseTo(3, 12);
-    frames++;
-  }
-  expect(frames).toBeGreaterThan(50);
-  expect(frames).toBeLessThan(400);
-  expect(getGlobeView(camera).lat).toBeCloseTo(-90, 6);
+    expect(Math.abs(getGlobeView(camera).lon)).toBeGreaterThan(150);
+  });
+  expect(getGlobeView(camera).lat).toBeCloseTo(-88, 9);
+  expect(getGlobeView(camera).lon).toBeCloseTo(-150, 9);
 });
 
 /**
