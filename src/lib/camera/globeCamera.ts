@@ -315,41 +315,47 @@ export function dragGlobe(
   return globePointAt(camera, to);
 }
 
-// ponytail: the glide after a drag decays per frame, not per second, as the
-// damping of OrbitControls it replaces did (dampingFactor 0.08): it runs on
-// faster on a slower display. The upgrade path is a decay over elapsed time.
-const GLIDE_DAMPING = 0.08;
-// The glide ends once a frame turns the globe by less than this share of the
-// camera's altitude: about a hundredth of a pixel.
-const GLIDE_REST = 1e-6;
+// The camera follows a drag with a lag of this many seconds: the time it
+// takes to come within 1/e of where the drag has it. The damping of
+// OrbitControls it replaces (dampingFactor 0.08 a frame, at 60 frames a
+// second) lagged by 0.2 s.
+const FOLLOW_SECONDS = 0.1;
+// The camera is there once it is off by less than this share of its
+// altitude: about a hundredth of a pixel.
+const FOLLOW_REST = 1e-6;
 
 /**
- * One frame of the momentum of a drag. `pending` is the turn still to come:
- * the turns of the drag are added to it, and every frame takes a share off
- * it. While the globe is `held` that share is dropped, as the drag already
- * moved the camera; once it is let go the camera is turned by it, until the
- * share is too small to see and `pending` is set to nothing. A drag at a
- * steady rate so glides on by 11.5 frames of it, as it did when OrbitControls
- * turned the globe with damping.
+ * One frame, `seconds` long, of the camera following `target`: a camera at
+ * the same altitude that the drag moves. It covers a share of the way left
+ * that depends on the time only, so a drag is drawn smoothly however
+ * unevenly the pointer moves and the frames come, and it goes on from a
+ * flick until it catches up, as OrbitControls did with damping. Locked north
+ * up it goes by latitude and longitude, which keeps it so. Returns whether
+ * the camera is there.
  */
-export function glideGlobe(
+export function followGlobe(
   camera: Camera,
-  pending: Vector3,
-  held: boolean,
+  target: Camera,
+  seconds: number,
   northLocked = false
 ) {
-  const turn = pending.clone().multiplyScalar(GLIDE_DAMPING);
-  pending.sub(turn);
-  if (held) {
-    return;
+  const turn = turnBetween(camera.quaternion, target.quaternion);
+  const share =
+    turn.length() < (camera.position.length() - 1) * FOLLOW_REST
+      ? 1
+      : 1 - Math.exp(-seconds / FOLLOW_SECONDS);
+  if (northLocked) {
+    const from = getGlobeView(camera);
+    const to = getGlobeView(target);
+    setGlobeView(camera, {
+      lat: from.lat + (to.lat - from.lat) * share,
+      lon:
+        from.lon +
+        (MathUtils.euclideanModulo(to.lon - from.lon + 180, 360) - 180) * share,
+      bearing: 0,
+    });
+  } else {
+    turnGlobeBy(camera, turn.multiplyScalar(share));
   }
-  if (turn.length() < (camera.position.length() - 1) * GLIDE_REST) {
-    pending.set(0, 0, 0);
-    return;
-  }
-  // ponytail: locked, the glide's turn stays a fixed vector while the camera
-  // goes round the globe's axis, so its share of latitude drifts with the
-  // longitude: by the few degrees a glide covers, over its dozen frames. The
-  // upgrade path is to keep a locked glide as rates of latitude and longitude.
-  turnGlobeBy(camera, turn, northLocked);
+  return share === 1;
 }
