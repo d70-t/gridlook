@@ -54,7 +54,8 @@ type TDggsCompression = (typeof DggsCompression)[keyof typeof DggsCompression];
 
 export type TZarrDggsMetadata = {
   name: string;
-  refinement_level: number;
+  // null when the cell ids carry the level (zuniq, nuniq): cells of mixed levels
+  refinement_level: number | null;
   coordinate: string | null;
   compression?: TDggsCompression;
   indexing_scheme: IndexingScheme;
