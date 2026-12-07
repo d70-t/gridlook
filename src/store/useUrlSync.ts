@@ -67,7 +67,7 @@ const GLOBE_URL_SYNC_MAP: TUrlSyncEntry[] = [
   {
     key: "northLocked",
     param: URL_PARAMETERS.NORTH_LOCK,
-    transform: (v) => (v ? "true" : ""),
+    transform: (v) => (v ? "" : "false"),
   },
   {
     key: "levelRangeShared",
