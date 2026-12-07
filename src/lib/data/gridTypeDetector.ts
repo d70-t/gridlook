@@ -9,6 +9,7 @@ import {
   isLongitudeName,
   isPolarStereographicCRS,
 } from "./coordinateVariables.ts";
+import { isGeoZarrAttrs } from "./geoZarr.ts";
 import { currentLevel } from "./levels.ts";
 import { getTriangularMesh } from "./triangularMesh.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
@@ -265,6 +266,41 @@ async function determineGridTypeFromZarrConvention(
   return null;
 }
 
+// GeoZarr: the `spatial` and `proj` conventions on the array or inherited
+// from its parent group describe a projected regular grid.
+async function determineGridTypeFromGeoZarr(
+  datasources: TSources,
+  varnameSelector: string
+): Promise<T_GRID_TYPES | null> {
+  let attrs: Record<string, unknown>;
+  try {
+    const [array, group] = await Promise.all([
+      ZarrDataManager.getVariableInfo(
+        ZarrDataManager.getDatasetSource(datasources, varnameSelector),
+        varnameSelector,
+        datasources.zarr_format
+      ),
+      ZarrDataManager.getParentGroup(
+        datasources,
+        varnameSelector,
+        datasources.zarr_format
+      ),
+    ]);
+    attrs = { ...group.attrs, ...array.attrs };
+  } catch {
+    // Without readable metadata the other checks decide.
+    return null;
+  }
+  if (!isGeoZarrAttrs(attrs)) {
+    return null;
+  }
+  // As for projected x/y grids: polar stereographic stays curvilinear.
+  const crsWkt = await getCRSWkt(datasources, varnameSelector);
+  return crsWkt && isPolarStereographicCRS(crsWkt)
+    ? GRID_TYPES.CURVILINEAR
+    : GRID_TYPES.REGULAR;
+}
+
 // Determine grid type from lat/lon data analysis
 async function determineGridTypeFromData(
   datasources: TSources,
@@ -341,6 +377,7 @@ export async function getGridType(
     determineGridTypeFromCRS,
     // zarr convention metadata
     determineGridTypeFromZarrConvention,
+    determineGridTypeFromGeoZarr,
     checkRegularGridFromDimensions,
     determineGridTypeFromData,
   ];

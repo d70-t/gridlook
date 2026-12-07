@@ -1,0 +1,160 @@
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { loadGridAxes } from "@/lib/data/coordinateVariables.ts";
+import { getGridType, GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
+import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
+import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
+
+vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
+  ZarrDataManager: {
+    getCRSInfo: vi.fn(),
+    getDatasetGroup: vi.fn(),
+    getDatasetSource: vi.fn(),
+    getDimensionNames: vi.fn(),
+    getParentGroup: vi.fn(),
+    getVariableDataFromArray: vi.fn(),
+    getVariableInfo: vi.fn(),
+    getVariableInfoByDatasetSources: vi.fn(),
+    resolveVariablePath: vi.fn((_context: string, name: string) => name),
+  },
+}));
+
+type TMockArray = {
+  attrs: Record<string, unknown>;
+  shape: number[];
+  dimensionNames?: string[];
+  values?: number[];
+};
+
+const VARIABLE = "temperature";
+// 0.25° cells of a 4 × 8 array covering 10°E–12°E, 50°N–51°N.
+const GEOZARR_ATTRS = {
+  "spatial:dimensions": ["y", "x"],
+  "spatial:transform": [0.25, 0, 10, 0, -0.25, 51],
+  "spatial:bbox": [10, 50, 12, 51],
+  "proj:code": "EPSG:4326",
+};
+
+const SOURCES: TSources = {
+  ["zarr_format"]: ZARR_FORMAT.V3,
+  levels: [
+    {
+      grid: { store: "store", dataset: "dataset" },
+      time: { store: "store", dataset: "dataset" },
+      datasources: { [VARIABLE]: { store: "store", dataset: "dataset" } },
+    },
+  ],
+};
+
+function mockStore(
+  arrays: Record<string, TMockArray>,
+  groupAttrs: Record<string, unknown> = {}
+) {
+  const asArray = (array: TMockArray) =>
+    array as unknown as Awaited<
+      ReturnType<typeof ZarrDataManager.getVariableInfo>
+    >;
+  vi.mocked(ZarrDataManager.getVariableInfo).mockImplementation(
+    async (_source, name) => {
+      if (!(name in arrays)) {
+        throw new Error(`No variable ${name}`);
+      }
+      return asArray(arrays[name]);
+    }
+  );
+  vi.mocked(ZarrDataManager.getVariableInfoByDatasetSources).mockImplementation(
+    async (_sources, name) => asArray(arrays[name])
+  );
+  vi.mocked(ZarrDataManager.getVariableDataFromArray).mockImplementation(
+    async (array) => {
+      const { values, shape } = array as unknown as TMockArray;
+      return { data: new Float32Array(values!), shape, stride: [1] } as Awaited<
+        ReturnType<typeof ZarrDataManager.getVariableDataFromArray>
+      >;
+    }
+  );
+  vi.mocked(ZarrDataManager.getParentGroup).mockResolvedValue({
+    attrs: groupAttrs,
+  } as Awaited<ReturnType<typeof ZarrDataManager.getParentGroup>>);
+}
+
+beforeEach(() => {
+  vi.mocked(ZarrDataManager.getCRSInfo).mockRejectedValue(new Error("No CRS"));
+  vi.mocked(ZarrDataManager.getDatasetGroup).mockRejectedValue(
+    new Error("No group")
+  );
+  vi.mocked(ZarrDataManager.getDatasetSource).mockImplementation(
+    (sources, name) => sources.levels[0].datasources[name]
+  );
+  vi.mocked(ZarrDataManager.getDimensionNames).mockResolvedValue(["y", "x"]);
+});
+
+it("detects a regular grid from GeoZarr conventions on the array", async () => {
+  mockStore({ [VARIABLE]: { attrs: GEOZARR_ATTRS, shape: [4, 8] } });
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.REGULAR
+  );
+});
+
+it("inherits the conventions from the parent group", async () => {
+  mockStore({ [VARIABLE]: { attrs: {}, shape: [4, 8] } }, GEOZARR_ATTRS);
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.REGULAR
+  );
+});
+
+it("ignores a store without the proj convention", async () => {
+  const spatialOnly = { ...GEOZARR_ATTRS, "proj:code": undefined };
+  mockStore({ [VARIABLE]: { attrs: spatialOnly, shape: [4, 8] } });
+  vi.mocked(ZarrDataManager.getDimensionNames).mockResolvedValue(["j", "i"]);
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.ERROR
+  );
+});
+
+it("reads coordinate arrays when the store has them", async () => {
+  mockStore({
+    [VARIABLE]: { attrs: GEOZARR_ATTRS, shape: [2, 2] },
+    x: { attrs: {}, shape: [2], values: [1, 2] },
+    y: { attrs: {}, shape: [2], values: [3, 4] },
+  });
+  const { x, y } = await loadGridAxes(SOURCES, VARIABLE, ["y", "x"]);
+  expect([...x]).toEqual([1, 2]);
+  expect([...y]).toEqual([3, 4]);
+});
+
+it("synthesises the axes from the transform without coordinate arrays", async () => {
+  mockStore({ [VARIABLE]: { attrs: GEOZARR_ATTRS, shape: [4, 8] } });
+  const { x, y } = await loadGridAxes(SOURCES, VARIABLE, ["y", "x"]);
+  expect([...x]).toEqual([
+    10.125, 10.375, 10.625, 10.875, 11.125, 11.375, 11.625, 11.875,
+  ]);
+  expect([...y]).toEqual([50.875, 50.625, 50.375, 50.125]);
+});
+
+it("places node-registered values on the grid lines", async () => {
+  mockStore({
+    [VARIABLE]: {
+      attrs: { ...GEOZARR_ATTRS, "spatial:registration": "node" },
+      shape: [2, 3],
+    },
+  });
+  const { x, y } = await loadGridAxes(SOURCES, VARIABLE, ["y", "x"]);
+  expect([...x]).toEqual([10, 10.25, 10.5]);
+  expect([...y]).toEqual([51, 50.75]);
+});
+
+it("still fails without coordinates and without an axis-aligned transform", async () => {
+  mockStore({
+    [VARIABLE]: {
+      attrs: {
+        ...GEOZARR_ATTRS,
+        "spatial:transform": [0.25, 0.1, 10, 0, -0.25, 51],
+      },
+      shape: [4, 8],
+    },
+  });
+  await expect(loadGridAxes(SOURCES, VARIABLE, ["y", "x"])).rejects.toThrow(
+    "No variable y"
+  );
+});

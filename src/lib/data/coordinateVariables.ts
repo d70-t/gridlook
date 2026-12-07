@@ -7,6 +7,7 @@ import {
   type TProjectedGridCoordinates,
 } from "./crsInverse.ts";
 import { lookupCRS } from "./crsLookup.ts";
+import { geoZarrAxes } from "./geoZarr.ts";
 import { expandLonMajorCells } from "./irregularGridHelpers.ts";
 import { currentLevel } from "./levels.ts";
 import { getProjectedGrid } from "./projectedGridCache.ts";
@@ -517,7 +518,39 @@ export async function hasTrailingProjectedXYDimensions(
   return names?.xName === xName && names.yName === yName;
 }
 
+// GeoZarr arrays may carry a `spatial:transform` instead of coordinate
+// arrays, on the array or inherited from its parent group.
+async function loadGeoZarrAxes(datasources: TSources, variable: string) {
+  const [array, group] = await Promise.all([
+    ZarrDataManager.getVariableInfoByDatasetSources(datasources, variable),
+    ZarrDataManager.getParentGroup(
+      datasources,
+      variable,
+      datasources.zarr_format
+    ),
+  ]);
+  return geoZarrAxes({ ...group.attrs, ...array.attrs }, array.shape);
+}
+
 export async function loadGridAxes(
+  datasources: TSources,
+  variable: string,
+  dimensions: string[]
+) {
+  try {
+    return await loadCoordinateAxes(datasources, variable, dimensions);
+  } catch (error) {
+    // ponytail: a transform also stands in for coordinates that exist but
+    // are not one-dimensional.
+    const axes = await loadGeoZarrAxes(datasources, variable);
+    if (!axes) {
+      throw error;
+    }
+    return axes;
+  }
+}
+
+async function loadCoordinateAxes(
   datasources: TSources,
   variable: string,
   dimensions: string[]

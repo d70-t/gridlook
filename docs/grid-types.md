@@ -50,7 +50,20 @@ selected data variable in order:
    and a `dggs` object whose `name` is `healpix`, the grid is `healpix`. Other
    DGGS names are currently unsupported and result in `error`.
 
-4. **Dimension names**
+4. **GeoZarr conventions**
+
+   If the selected variable, or its parent group, carries the GeoZarr
+   [`spatial`](https://github.com/zarr-conventions/spatial) convention
+   (`spatial:dimensions`, with `spatial:transform` or `spatial:bbox`) together
+   with the [`proj`](https://github.com/zarr-conventions/geo-proj) convention
+   (`proj:code`, `proj:wkt2` or `proj:projjson`), the grid is a projected
+   `regular` grid in the CRS the `proj:*` attribute names (polar
+   stereographic is `curvilinear`, as below). A store without `x`/`y`
+   coordinate arrays gets its axes from the `spatial:transform` and the array
+   shape (cell centres for `pixel` registration, grid lines for `node`); a
+   rotated or sheared transform is not supported.
+
+5. **Dimension names**
 
    A variable is `regular` when its dimensions contain:
 
@@ -62,7 +75,7 @@ selected data variable in order:
    as latitude, and `lon`, `longitude`, and `rlon` as longitude. Name matching
    is case-sensitive.
 
-5. **Latitude/longitude coordinate data**
+6. **Latitude/longitude coordinate data**
 
    If the preceding checks do not match, Gridlook reads the latitude and
    longitude coordinates:
@@ -78,11 +91,15 @@ selected data variable in order:
      with `x(index)`, `y(index)`) are reprojected point by point using the CRS
      WKT and treated as `irregular`.
 
-6. **Projected x/y fallback**
+7. **Projected x/y fallback**
 
    If latitude/longitude coordinates cannot be read and the dimensions contain
-   both `x` and `y`, Gridlook reads CRS WKT from `crs_wkt`, `spatial_ref`, or
-   `projection`:
+   both `x` and `y`, Gridlook reads the CRS from the CRS variable, the
+   variable's own attributes, or the dataset group: WKT or PROJ strings in
+   `crs_wkt`, `spatial_ref`, or `projection`, a bare EPSG code (`EPSG:32612`)
+   in those attributes, or the GeoZarr `proj:code`, `proj:epsg`, `proj:wkt2`
+   and `proj:projjson` attributes. EPSG codes are resolved with the bundled
+   EPSG database:
 
    - Polar stereographic is `curvilinear`.
    - Any other CRS WKT (e.g. Web Mercator, UTM, Lambert) is `regular`. The
