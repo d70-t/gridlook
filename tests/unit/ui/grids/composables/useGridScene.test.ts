@@ -948,6 +948,7 @@ it.each([
   opened.scope.stop();
 });
 
+// eslint-disable-next-line max-lines-per-function
 it("turns north up on request, about the point below the camera", async () => {
   const { grid, scope, camera, params, center } = setupRegionalScene();
   const store = useGlobeControlStore();
@@ -960,7 +961,12 @@ it("turns north up on request, about the point below the camera", async () => {
   const position = camera.position.clone();
 
   store.requestNorthReset();
-  await vi.advanceTimersByTimeAsync(0);
+  // the camera turns there over a few frames
+  await vi.advanceTimersByTimeAsync(50);
+  const turning = getGlobeView(camera).bearing;
+  expect(turning).toBeGreaterThan(200);
+  expect(turning).toBeLessThan(359);
+  await vi.advanceTimersByTimeAsync(2000);
   expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
   expect(roundBearing(getGlobeView(camera).bearing)).toBe(0);
   expect(store.bearing).toBe(0);
@@ -979,7 +985,7 @@ it("turns north up on request, about the point below the camera", async () => {
     expect(store.bearing).toBe(0);
     expect(center.value.lon).toBeCloseTo(lat > 0 ? -8 : 82, 3);
     store.requestNorthReset();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000);
     const expected = camera.clone();
     setGlobeView(expected, { lat, lon: 0, bearing: 0 });
     expect(camera.quaternion.angleTo(expected.quaternion)).toBeLessThan(1e-7);
@@ -999,9 +1005,37 @@ it("turns north up on request, about the point below the camera", async () => {
   isDisplayMode.value = true;
   setGlobeView(camera, { lat: 10, lon: 10, bearing: 200 });
   store.requestNorthReset();
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(2000);
   expect(getGlobeView(camera).bearing).toBeCloseTo(200, 9);
   isDisplayMode.value = false;
+  scope.stop();
+});
+
+it("turns to a bearing on request, and north up over a few frames as the view is locked", async () => {
+  const { grid, scope, camera } = setupRegionalScene();
+  const store = useGlobeControlStore();
+  setGlobeView(camera, { lat: 30, lon: 20, bearing: 330 }, 2.5);
+  grid.registerAnimationCallback(() => {})();
+  await vi.advanceTimersByTimeAsync(2000);
+  const position = camera.position.clone();
+
+  store.requestBearing(-30);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
+  expect(store.bearing).toBe(330);
+
+  store.requestBearing(45);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(store.bearing).toBe(45);
+  expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
+
+  store.toggleNorthLock();
+  await vi.advanceTimersByTimeAsync(20);
+  expect(store.bearing).toBeGreaterThan(0);
+  expect(store.bearing).toBeLessThan(45);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(store.bearing).toBe(0);
+  expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
   scope.stop();
 });
 
@@ -1131,7 +1165,8 @@ it("turns a view north up as it is locked and keeps it so under a drag, its foll
     setGlobeView(camera, { lat: 86, lon: 30, bearing: 140 }, 4);
     grid.redraw();
     store.toggleNorthLock();
-    await vi.advanceTimersByTimeAsync(0);
+    // it turns north up over a few frames
+    await vi.advanceTimersByTimeAsync(2000);
     const view = () => getGlobeView(camera);
     const held = () => {
       expect(bearingOff(view().bearing, 0)).toBeLessThan(1e-6);
@@ -1275,7 +1310,7 @@ it("comes back north up and locked from a flat projection", async () => {
   setGlobeView(camera, { lat: 10, lon: 5, bearing: 45 }, 4);
   const store = useGlobeControlStore();
   store.toggleNorthLock();
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(2000);
   expect(bearingOff(getGlobeView(camera).bearing, 0)).toBeLessThan(1e-6);
   // locked, the link has no bearing
   expect(params.paramCameraBearing).toBeUndefined();

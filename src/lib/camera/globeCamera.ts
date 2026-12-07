@@ -330,8 +330,8 @@ const FOLLOW_REST = 1e-6;
  * that depends on the time only, so a drag is drawn smoothly however
  * unevenly the pointer moves and the frames come, and it goes on from a
  * flick until it catches up, as OrbitControls did with damping. Locked north
- * up it goes by latitude and longitude, which keeps it so. Returns whether
- * the camera is there.
+ * up it goes by latitude and longitude, which keeps it so, and turns north up
+ * if it is not yet. Returns whether the camera is there.
  */
 export function followGlobe(
   camera: Camera,
@@ -347,12 +347,14 @@ export function followGlobe(
   if (northLocked) {
     const from = getGlobeView(camera);
     const to = getGlobeView(target);
+    // the shorter way round
+    const angle = (a: number, b: number) =>
+      a + (MathUtils.euclideanModulo(b - a + 180, 360) - 180) * share;
+    // the target is north up; the camera turns so too, just after the lock
     setGlobeView(camera, {
       lat: from.lat + (to.lat - from.lat) * share,
-      lon:
-        from.lon +
-        (MathUtils.euclideanModulo(to.lon - from.lon + 180, 360) - 180) * share,
-      bearing: 0,
+      lon: angle(from.lon, to.lon),
+      bearing: angle(from.bearing, to.bearing),
     });
   } else {
     turnGlobeBy(camera, turn.multiplyScalar(share));

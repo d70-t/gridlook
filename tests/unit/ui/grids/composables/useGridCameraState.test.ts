@@ -116,6 +116,7 @@ describe("camera URL parameters", () => {
     params.paramCameraBearing = "123.45";
     // the lock as it is now, not as the link had it when it was opened
     params.paramNorthLock = "true";
+    useGlobeControlStore().northLocked = false;
     expect(cameraState.decodeCameraFromURL()?.bearing).toBe(123.45);
     useGlobeControlStore().northLocked = true;
     params.paramNorthLock = undefined;
@@ -125,6 +126,7 @@ describe("camera URL parameters", () => {
   it("requires a finite altitude and defaults omitted offsets to zero", () => {
     const params = useUrlParameterStore();
     const cameraState = useGridCameraState();
+    useGlobeControlStore().northLocked = false;
 
     expect(cameraState.decodeCameraFromURL()).toBeNull();
     params.paramCameraAlt = "1000";

@@ -1166,6 +1166,8 @@ export function useGridScene(options: UseGridSceneOptions) {
       followGlobe(camera, globeTarget, deltaSeconds, northLocked())
     ) {
       globeTarget = undefined;
+      // the last step can be too small to count as a move
+      syncProjectionCenterFromCamera(camera);
     }
   }
 
@@ -1698,18 +1700,31 @@ export function useGridScene(options: UseGridSceneOptions) {
   );
 
   watch(
-    () => store.northResetRequest,
-    () => {
+    () => store.bearingRequest,
+    (request) => {
       const cam = getCamera();
       // A presenter display follows its controller.
-      if (!cam || projectionHelper.value.isFlat || isDisplayMode.value) {
+      if (
+        !cam ||
+        !request ||
+        projectionHelper.value.isFlat ||
+        isDisplayMode.value
+      ) {
         return;
       }
-      globeTarget = undefined;
-      turnGlobeNorthUp(cam);
-      syncProjectionCenterFromCamera(cam);
-      cameraState.encodeCameraToURL(cam, false);
-      redraw();
+      // The camera turns there as it follows a drag, from where it is
+      // heading. Timed from now: the first frame of a resting loop would
+      // cover the whole frame cap.
+      const target = (globeTarget ?? cam).clone();
+      if (request.bearing === 0) {
+        turnGlobeNorthUp(target);
+      } else {
+        setGlobeView(target, { bearing: request.bearing });
+      }
+      globeTarget = target;
+      lastAnimationTime = undefined;
+      idleFrameCount = 0;
+      animationLoop();
     }
   );
 

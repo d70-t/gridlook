@@ -80,7 +80,6 @@ import GridRegular from "@/ui/grids/Regular.vue";
 import GridTriangular from "@/ui/grids/Triangular.vue";
 import AboutView from "@/ui/overlays/AboutModal.vue";
 import BasemapAttribution from "@/ui/overlays/BasemapAttribution.vue";
-import Compass from "@/ui/overlays/Compass.vue";
 import {
   isAnimationPlaying,
   stopAnimation,
@@ -335,7 +334,7 @@ function prepareDefaults(src: string, index: TSources) {
     levelOfVariable(index.levels, varnameSelector.value) === undefined;
   selectVariableLevel(varnameSelector.value);
   store.levelWhole = paramLevelWhole.value === "true";
-  store.northLocked = urlParameterStore.paramNorthLock === "true";
+  store.northLocked = urlParameterStore.paramNorthLock !== "false";
   // a value other than true or false leaves it to the default
   store.levelRangeShared =
     paramLevelShared.value === "true" || paramLevelShared.value === "false"
@@ -814,14 +813,6 @@ useEventListener(window, "keydown", (e: KeyboardEvent) => {
       />
       <HoverReadout v-if="detectedGridType !== undefined" />
       <DistanceScale v-if="detectedGridType !== undefined" />
-      <Compass
-        v-if="
-          detectedGridType !== undefined &&
-          store.projectionMode === PROJECTION_TYPES.NEARSIDE_PERSPECTIVE &&
-          !distractionFree &&
-          !isDisplayMode
-        "
-      />
       <BasemapAttribution v-if="detectedGridType !== undefined" />
     </div>
     <div

@@ -140,7 +140,7 @@ it("keeps a negative dimension index while it still matches the slider", async (
   }
 });
 
-it("writes the north lock only while the view is locked", async () => {
+it("writes the north lock only while the view is unlocked, as it is not by default", async () => {
   vi.stubGlobal("localStorage", { getItem: () => null });
   setActivePinia(createPinia());
   const location = {
@@ -160,7 +160,7 @@ it("writes the north lock only while the view is locked", async () => {
   try {
     store.toggleNorthLock();
     await nextTick();
-    expect(location.hash).toContain("::northlock=true");
+    expect(location.hash).toContain("::northlock=false");
     store.toggleNorthLock();
     await nextTick();
     expect(location.hash).not.toContain("northlock");

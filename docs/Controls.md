@@ -50,17 +50,9 @@ Mouse behavior depends on the current projection.
 - Shift + left drag twists the view about its centre instead: what is under the pointer goes round the centre with it, except right next to the centre, where nothing turns. Nothing glides on after it
 - Mouse wheel zooms towards the place under the cursor; towards the centre of the view where the cursor is off the globe
 
-Nothing keeps north up on the globe unless the view is locked (see below): dragging and zooming turn it freely. A compass in the upper left corner of the view, below the title bar, shows where north is. Clicking it, the `North` action or <kbd>n</kbd> turns the view about its centre until north is up again; straight above a pole, where every direction is south or north, until the prime meridian is down the screen (north pole) or up it (south pole), as on maps of the poles. Auto-rotation spins the globe about its axis whichever way up it is.
+Nothing keeps north up on the globe unless the view is locked (see below): dragging and zooming turn it freely. The `Bearing (°)` row in the `Projections` section of the side panel shows where north is: its compass dial points north, and the field next to it holds the compass direction that is up on the screen, from -180 to 180 degrees. Typing a bearing and pressing <kbd>Enter</kbd> or leaving the field turns the view there. Clicking the dial or pressing <kbd>n</kbd> turns the view about its centre until north is up again; straight above a pole, where every direction is south or north, until the prime meridian is down the screen (north pole) or up it (south pole), as on maps of the poles. Auto-rotation spins the globe about its axis whichever way up it is.
 
-Shift + click on the compass, or a long press on it, turns north up and locks the view so; the compass changes colour and shows a lock. The same again lets the view turn freely again.
-
-The `North` action locks and unlocks too, for a keyboard or a screen reader as well, and its label says what the next press does:
-
-- `North`, while north is not up: turns north up
-- `Lock north`, while north is up: locks the view north up
-- `Unlock`, while the view is locked: lets it turn freely again
-
-In flat projections it is disabled, except to unlock a view that was locked on the globe.
+The `Keep north up` button at the end of the row locks the view north up. It is on by default: it is highlighted while the view is locked, and the dial and the field cannot be used. Clicking it lets the view turn freely; clicking it again turns north up and locks the view so again.
 
 While the view is locked:
 
@@ -91,7 +83,7 @@ The URL represents a view with these camera parameters:
 - `alt` is the camera height above the spherical Earth surface at that center, in metres
 - `px` and `py` are horizontal and vertical camera-plane offsets in projected metres
 - `bearing` is the compass direction that is up on the screen at the centre of the globe view, in degrees clockwise from north. It is written only when north is not up; a link without it opens north up. Like `px` and `py` it is read only from a link that also has `alt`: without `alt` it is ignored. Flat projections have none
-- `northlock=true` locks the globe view north up, as shift + click or a long press on the compass or the `Lock north` action does. It is written only while the view is locked, and no `bearing` with it; one that a link has besides is ignored
+- `northlock=false` lets the globe view turn freely, as the `Keep north up` button next to the bearing does when clicked off. Without it the view opens locked north up; a locked view writes no `bearing`, and one that a link has besides is ignored.
 
 Positive `px` moves right in the projection plane and positive `py` moves up.
 Gridlook models Earth as a sphere with the IUGG mean radius of

@@ -234,25 +234,20 @@ it("shares the colour range across levels unless the variable sums over cells", 
   expect(store.sharesLevelRange({ cell_methods: "area: sum" })).toBe(false); // eslint-disable-line camelcase
 });
 
-it("locks the globe's view north up, turning it so, and steps the north action", () => {
+it("locks the globe's view north up, turning it so", () => {
   const store = useGlobeControlStore();
+  // locked by default
+  expect(store.northLocked).toBe(true);
+  store.toggleNorthLock();
   expect(store.northLocked).toBe(false);
+  expect(store.bearingRequest).toBeUndefined();
   store.bearing = 123.45;
   store.toggleNorthLock();
   expect(store.northLocked).toBe(true);
   // locking turns the view north up
-  expect(store.northResetRequest).toBe(1);
+  expect(store.bearingRequest).toEqual({ bearing: 0 });
+  const request = store.bearingRequest;
   store.toggleNorthLock();
   expect(store.northLocked).toBe(false);
-  expect(store.northResetRequest).toBe(1);
-
-  // the `North` action: north up, locked so, free again
-  store.stepNorthAction();
-  expect(store.northResetRequest).toBe(2);
-  expect(store.northLocked).toBe(false);
-  store.bearing = 0; // as the scene reports it once the view is turned
-  store.stepNorthAction();
-  expect(store.northLocked).toBe(true);
-  store.stepNorthAction();
-  expect(store.northLocked).toBe(false);
+  expect(store.bearingRequest).toBe(request);
 });
