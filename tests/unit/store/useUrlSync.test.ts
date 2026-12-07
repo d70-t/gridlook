@@ -139,3 +139,34 @@ it("keeps a negative dimension index while it still matches the slider", async (
     vi.unstubAllGlobals();
   }
 });
+
+it("writes the north lock only while the view is locked", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  setActivePinia(createPinia());
+  const location = {
+    pathname: "/",
+    hash: "#https://example.test/data.zarr::varname=temperature",
+  };
+  vi.stubGlobal("location", location);
+  vi.stubGlobal("document", { location });
+  vi.stubGlobal("history", {
+    replaceState: (_state: unknown, _title: string, url: string) => {
+      location.hash = url.slice(url.indexOf("#"));
+    },
+  });
+  const store = useGlobeControlStore();
+  const scope = effectScope();
+  scope.run(useUrlSync);
+  try {
+    store.toggleNorthLock();
+    await nextTick();
+    expect(location.hash).toContain("::northlock=true");
+    store.toggleNorthLock();
+    await nextTick();
+    expect(location.hash).not.toContain("northlock");
+  } finally {
+    scope.stop();
+    vi.unstubAllGlobals();
+    vi.stubGlobal("localStorage", { getItem: () => null });
+  }
+});
