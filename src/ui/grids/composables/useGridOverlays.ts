@@ -495,7 +495,8 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
           layerTexture.texture,
           projectionHelper.value,
           `textureLayer:${entry.id}`,
-          layerTexture.bounds
+          layerTexture.bounds,
+          layerTexture.mesh
         );
         textureLayerMeshes.set(entry.id, mesh);
         scene.add(mesh);

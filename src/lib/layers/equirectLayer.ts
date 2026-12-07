@@ -3,19 +3,34 @@
 // sphere) or onto flat projections (quad with inverse-projection shader).
 // Used by user-uploaded texture layers; the basemap reuses its land cutout.
 
+import loadEPSG from "@developmentseed/epsg/all";
+import epsgDatabaseUrl from "@developmentseed/epsg/all.csv.gz?url";
 import * as d3 from "d3-geo";
 import { fromBlob, type TypedArrayWithDimensions } from "geotiff";
 import * as THREE from "three";
 
+import {
+  buildReprojectionMesh,
+  createCrsTransform,
+  GeoTiffModelType,
+  getProjectedEpsgCode,
+  type TGeoTiffModelType,
+  type TReprojectionMesh,
+} from "./geotiffReprojection.ts";
 import flatInverseFragmentShader from "./glsl/flatInverse.frag.glsl";
 import flatInverseVertexShader from "./glsl/flatInverse.vert.glsl";
 import gpuProjectedImageFragmentShader from "./glsl/gpuProjectedImage.frag.glsl";
 import gpuProjectedImageVertexShader from "./glsl/gpuProjectedImage.vert.glsl";
+import reprojectedImageFragmentShader from "./glsl/reprojectedImage.frag.glsl";
+import reprojectedImageVertexShader from "./glsl/reprojectedImage.vert.glsl";
 import { ResourceCache } from "./ResourceCache.ts";
 import { isGeoTiffLayerSource } from "./textureLayerFormats.ts";
 
 import { getProjectionTypeFromMode } from "@/lib/projection/projectionShaders.ts";
-import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import {
+  AZIMUTHAL_CLIP_ANGLE,
+  type ProjectionHelper,
+} from "@/lib/projection/projectionUtils.ts";
 
 export const LAND_SEA_MASK_MODES = {
   OFF: "off",
@@ -36,6 +51,8 @@ export type TGeoBounds = {
 export type TImageLayerTexture = {
   texture: THREE.Texture;
   bounds: TGeoBounds;
+  /** Set for projected GeoTIFFs, which are draped through this mesh. */
+  mesh?: TReprojectionMesh;
 };
 
 export const TextureLayerSampling = {
@@ -55,23 +72,22 @@ export const GLOBAL_TEXTURE_BOUNDS: TGeoBounds = {
   east: 180,
   north: 90,
 };
-const GeoTiffModelType = {
-  GEOGRAPHIC: 2,
-} as const;
-type TGeoTiffModelType =
-  (typeof GeoTiffModelType)[keyof typeof GeoTiffModelType];
 const GeoTiffAngularUnit = {
   DEGREE: 9102,
 } as const;
 type TGeoTiffAngularUnit =
   (typeof GeoTiffAngularUnit)[keyof typeof GeoTiffAngularUnit];
 const COORDINATE_EPSILON = 1e-6;
+const UNSUPPORTED_GEOTIFF_CRS_MESSAGE =
+  "Only GeoTIFF layers with an EPSG coordinate reference system are supported. Reproject the GeoTIFF to EPSG:4326 before uploading.";
 
 type TGeoTiffImage = {
   getBitsPerSample(sampleIndex?: number): number;
   getBoundingBox(): number[];
   getGeoKeys(): Partial<Record<string, unknown>> | null;
   getHeight(): number;
+  getOrigin(): number[];
+  getResolution(): number[];
   getSamplesPerPixel(): number;
   getWidth(): number;
   readRGB(options: {
@@ -268,13 +284,32 @@ export function normalizeGeoTiffBounds(boundingBox: number[]): TGeoBounds {
   return bounds;
 }
 
-function getGeoTiffBounds(image: TGeoTiffImage): TGeoBounds {
-  if (!isGeographicGeoTiff(image) || !hasDegreeAngularUnits(image)) {
-    throw new Error(
-      "Only longitude/latitude GeoTIFF layers are supported. Reproject the GeoTIFF to EPSG:4326 before uploading."
-    );
+/** Lon/lat mesh for a projected GeoTIFF; `undefined` for lon/lat rasters. */
+async function getGeoTiffReprojectionMesh(
+  image: TGeoTiffImage
+): Promise<TReprojectionMesh | undefined> {
+  if (isGeographicGeoTiff(image) && hasDegreeAngularUnits(image)) {
+    return undefined;
   }
-  return normalizeGeoTiffBounds(image.getBoundingBox());
+  const epsg = getProjectedEpsgCode(image.getGeoKeys());
+  const wkt =
+    epsg === undefined
+      ? undefined
+      : (await loadEPSG(epsgDatabaseUrl)).get(epsg);
+  if (!wkt) {
+    throw new Error(UNSUPPORTED_GEOTIFF_CRS_MESSAGE);
+  }
+  const [originX, originY] = image.getOrigin();
+  const [resolutionX, resolutionY] = image.getResolution();
+  return buildReprojectionMesh(
+    {
+      width: image.getWidth(),
+      height: image.getHeight(),
+      origin: [originX, originY],
+      resolution: [resolutionX, resolutionY],
+    },
+    createCrsTransform(wkt)
+  );
 }
 
 function getColorChannelMax(
@@ -345,14 +380,26 @@ async function createGeoTiffLayerTexture(
 ): Promise<TImageLayerTexture> {
   const tiff = await fromBlob(blob);
   const image = (await tiff.getImage()) as TGeoTiffImage;
-  const bounds = getGeoTiffBounds(image);
+  const mesh = await getGeoTiffReprojectionMesh(image);
+  // The reprojection shader samples by vertex UV, so the bounds are unused.
+  const bounds = mesh
+    ? GLOBAL_TEXTURE_BOUNDS
+    : normalizeGeoTiffBounds(image.getBoundingBox());
   const raster = await image.readRGB({ interleave: true, enableAlpha: true });
   const { canvas, ctx, width, height } = createLayerCanvas(
     image.getWidth(),
     image.getHeight()
   );
   putRgbRasterOnCanvas(image, ctx, raster);
-  await applyLandSeaCutout(ctx, width, height, maskMode, bounds);
+  // ponytail: the land/sea cutout draws in lon/lat image space; a projected
+  // raster would need the land polygons drawn through its CRS, so it is skipped.
+  await applyLandSeaCutout(
+    ctx,
+    width,
+    height,
+    mesh ? LAND_SEA_MASK_MODES.OFF : maskMode,
+    bounds
+  );
   return {
     texture: configureEquirectangularTexture(
       new THREE.CanvasTexture(canvas),
@@ -360,6 +407,7 @@ async function createGeoTiffLayerTexture(
       TextureLayerSampling.PIXELATED
     ),
     bounds,
+    mesh,
   };
 }
 
@@ -461,6 +509,104 @@ function createGlobeGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+/**
+ * Non-indexed lon/lat triangles with image UVs; every vertex also carries the
+ * other two corners so the vertex shader can hide triangles across a seam.
+ */
+function createReprojectedGeometry(
+  mesh: TReprojectionMesh
+): THREE.BufferGeometry {
+  const { latLon, uv, triangles } = mesh;
+  const vertexCount = triangles.length;
+  const latLonA = new Float32Array(vertexCount * 2);
+  const latLonB = new Float32Array(vertexCount * 2);
+  const latLonC = new Float32Array(vertexCount * 2);
+  const uvs = new Float32Array(vertexCount * 2);
+  for (let i = 0; i < vertexCount; i++) {
+    const triangleStart = i - (i % 3);
+    const a = triangles[i];
+    const b = triangles[triangleStart + ((i + 1) % 3)];
+    const c = triangles[triangleStart + ((i + 2) % 3)];
+    latLonA.set(latLon.subarray(a * 2, a * 2 + 2), i * 2);
+    latLonB.set(latLon.subarray(b * 2, b * 2 + 2), i * 2);
+    latLonC.set(latLon.subarray(c * 2, c * 2 + 2), i * 2);
+    uvs.set(uv.subarray(a * 2, a * 2 + 2), i * 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  // Positions are computed in the vertex shader; THREE only needs the count.
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(new Float32Array(vertexCount * 3), 3)
+  );
+  geometry.setAttribute("latLon", new THREE.Float32BufferAttribute(latLonA, 2));
+  geometry.setAttribute(
+    "triangleLatLonB",
+    new THREE.Float32BufferAttribute(latLonB, 2)
+  );
+  geometry.setAttribute(
+    "triangleLatLonC",
+    new THREE.Float32BufferAttribute(latLonC, 2)
+  );
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  return geometry;
+}
+
+function createReprojectedMaterial(
+  texture: THREE.Texture,
+  projectionHelper: ProjectionHelper
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      imageTexture: { value: texture },
+      opacity: { value: 1.0 },
+      projectionType: {
+        value: getProjectionTypeFromMode(projectionHelper.type),
+      },
+      centerLon: { value: projectionHelper.center.lon },
+      centerLat: { value: projectionHelper.center.lat },
+      projectionRadius: { value: GLOBE_LAYER_RADIUS },
+      azimuthalClipRadius: {
+        value: THREE.MathUtils.degToRad(AZIMUTHAL_CLIP_ANGLE),
+      },
+    },
+    vertexShader: reprojectedImageVertexShader,
+    fragmentShader: reprojectedImageFragmentShader,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    depthTest: false,
+  });
+}
+
+function createGlobeImageMaterial(
+  texture: THREE.Texture,
+  textureBounds: THREE.Vector4
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      imageTexture: { value: texture },
+      textureBounds: { value: textureBounds },
+      projectionRadius: { value: GLOBE_LAYER_RADIUS },
+      opacity: { value: 1.0 },
+    },
+    vertexShader: gpuProjectedImageVertexShader,
+    fragmentShader: gpuProjectedImageFragmentShader,
+    side: THREE.FrontSide,
+    depthWrite: false,
+    depthTest: false,
+  });
+}
+
+function toLayerMesh(
+  geometry: THREE.BufferGeometry,
+  material: THREE.ShaderMaterial,
+  name: string
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 function createTextureBoundsVector(bounds: TGeoBounds) {
   return new THREE.Vector4(
     bounds.west,
@@ -473,6 +619,8 @@ function createTextureBoundsVector(bounds: TGeoBounds) {
 /**
  * Create a mesh rendering an equirectangular texture under the current
  * projection. Globe: GPU-projected sphere. Flat: inverse-projection quad.
+ * A projected GeoTIFF instead passes its `reprojectionMesh`, whose lon/lat
+ * vertices are projected on the GPU for both globe and flat projections.
  * Stack position (renderOrder/blending) is applied separately via
  * `applyLayerStackPosition`.
  */
@@ -480,8 +628,16 @@ export function createEquirectLayerMesh(
   texture: THREE.Texture,
   projectionHelper: ProjectionHelper,
   name: string,
-  bounds: TGeoBounds = GLOBAL_TEXTURE_BOUNDS
+  bounds: TGeoBounds = GLOBAL_TEXTURE_BOUNDS,
+  reprojectionMesh?: TReprojectionMesh
 ): THREE.Mesh {
+  if (reprojectionMesh) {
+    return toLayerMesh(
+      createReprojectedGeometry(reprojectionMesh),
+      createReprojectedMaterial(texture, projectionHelper),
+      name
+    );
+  }
   let geometry: THREE.BufferGeometry;
   let material: THREE.ShaderMaterial;
   const textureBounds = createTextureBoundsVector(bounds);
@@ -507,25 +663,9 @@ export function createEquirectLayerMesh(
     });
   } else {
     geometry = createGlobeGeometry();
-    material = new THREE.ShaderMaterial({
-      uniforms: {
-        imageTexture: { value: texture },
-        textureBounds: { value: textureBounds },
-        projectionRadius: { value: GLOBE_LAYER_RADIUS },
-        opacity: { value: 1.0 },
-      },
-      vertexShader: gpuProjectedImageVertexShader,
-      fragmentShader: gpuProjectedImageFragmentShader,
-      side: THREE.FrontSide,
-      depthWrite: false,
-      depthTest: false,
-    });
+    material = createGlobeImageMaterial(texture, textureBounds);
   }
-
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = name;
-  mesh.frustumCulled = false;
-  return mesh;
+  return toLayerMesh(geometry, material, name);
 }
 
 /**
