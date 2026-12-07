@@ -6,6 +6,7 @@ import {
   projectGridToLonLat,
   type TProjectedGridCoordinates,
 } from "./crsInverse.ts";
+import { lookupCRS } from "./crsLookup.ts";
 import { expandLonMajorCells } from "./irregularGridHelpers.ts";
 import { currentLevel } from "./levels.ts";
 import { getProjectedGrid } from "./projectedGridCache.ts";
@@ -261,25 +262,40 @@ export function getCRSFromAttrs(attrs: zarr.Attributes) {
   );
 }
 
+// A WKT/PROJ string or EPSG code first, then a CF grid mapping.
+async function resolveCRS(attrs: zarr.Attributes) {
+  return (await lookupCRS(attrs)) ?? getCRSFromAttrs(attrs);
+}
+
 async function getGroupCRSWkt(datasources: TSources, variable: string) {
   const group = await ZarrDataManager.getDatasetGroup(
     ZarrDataManager.getDatasetSource(datasources, variable)
   );
-  return getCRSFromAttrs(group.attrs);
+  return await resolveCRS(group.attrs);
 }
 
+/**
+ * The CRS of a variable: from its CRS variable, its own attributes (GeoZarr
+ * `proj:*`), or the dataset group's, in this order.
+ */
 export async function getCRSWkt(
   datasources: TSources,
   variable: string
 ): Promise<string | null> {
-  try {
-    const crs = await ZarrDataManager.getCRSInfo(datasources, variable);
-    const wkt = getCRSFromAttrs(crs.attrs);
-    if (wkt) {
-      return wkt;
+  const sources = [
+    () => ZarrDataManager.getCRSInfo(datasources, variable),
+    () =>
+      ZarrDataManager.getVariableInfoByDatasetSources(datasources, variable),
+  ];
+  for (const source of sources) {
+    try {
+      const wkt = await resolveCRS((await source()).attrs);
+      if (wkt) {
+        return wkt;
+      }
+    } catch {
+      // Fall through to the next source.
     }
-  } catch {
-    // Fall through to group attrs.
   }
   try {
     return await getGroupCRSWkt(datasources, variable);
