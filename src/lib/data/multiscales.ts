@@ -1,3 +1,5 @@
+import type { CRS, TileMatrixSet } from "@developmentseed/morecantile";
+
 import {
   isLatitudeName,
   isLongitudeName,
@@ -21,10 +23,32 @@ export type TLevelGeometry = {
   cellCount?: number;
 };
 
-const WEB_MERCATOR_QUAD = "WebMercatorQuad";
 // Ground size of one 256 px WebMercatorQuad tile pixel at zoom 0 (equator).
 const WEB_MERCATOR_ZOOM0_METERS_PER_PIXEL = 156543.03392804097;
 const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS;
+
+// OGC well-known tile matrix sets a `tile_matrix_set` may name instead of
+// defining inline, with the cell size of their zoom 0 (matrices are numbered
+// by zoom, each halving the cell size) in metres.
+// ponytail: morecantile 0.10.0 ships the TileMatrixSet types but no registry
+// of the well-known sets, so these two are listed here.
+const WellKnownTileMatrixSet = {
+  WEB_MERCATOR_QUAD: "WebMercatorQuad",
+  WORLD_CRS84_QUAD: "WorldCRS84Quad",
+} as const;
+
+type TWellKnownTileMatrixSet =
+  (typeof WellKnownTileMatrixSet)[keyof typeof WellKnownTileMatrixSet];
+
+const WELL_KNOWN_ZOOM0_CELL_SIZE_METERS: Record<
+  TWellKnownTileMatrixSet,
+  number
+> = {
+  [WellKnownTileMatrixSet.WEB_MERCATOR_QUAD]:
+    WEB_MERCATOR_ZOOM0_METERS_PER_PIXEL,
+  // Two 256 px tiles span 360°.
+  [WellKnownTileMatrixSet.WORLD_CRS84_QUAD]: (360 / 512) * METERS_PER_DEGREE,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -195,23 +219,36 @@ export function groupArrayAssets(
 // Geographic CRSs whose tile matrix `cellSize` is in degrees.
 const GEOGRAPHIC_CRS = /(CRS84|EPSG\W*(0\W*)?4326)$/i;
 
+// The CRS of an OGC tile matrix set as a string: an identifier or URI.
+// ponytail: a PROJJSON `wkt` or `referenceSystem` object is taken as projected.
+function crsName(crs: CRS | undefined) {
+  if (typeof crs === "string") {
+    return crs;
+  }
+  return isRecord(crs) && typeof crs.uri === "string" ? crs.uri : "";
+}
+
+// ponytail: the set is not validated against the OGC schema beyond this.
+function isTileMatrixSet(value: unknown): value is TileMatrixSet {
+  return isRecord(value) && Array.isArray(value.tileMatrices);
+}
+
 /**
- * The ground size of each tile matrix an inline GeoZarr tile matrix set
- * states as `tileMatrices[].cellSize`: in degrees for a CRS84/EPSG:4326 set,
- * in metres (the projected CRS's unit) otherwise.
+ * The ground size of each tile matrix of an inline OGC tile matrix set,
+ * `tileMatrices[].cellSize`: in degrees for a CRS84/EPSG:4326 set, in metres
+ * (the projected CRS's unit) otherwise.
  */
 function tileMatrixCellSizes(tileMatrixSet: unknown): Map<string, number> {
   const sizes = new Map<string, number>();
-  if (!isRecord(tileMatrixSet) || !Array.isArray(tileMatrixSet.tileMatrices)) {
+  if (!isTileMatrixSet(tileMatrixSet)) {
     return sizes;
   }
-  const factor = GEOGRAPHIC_CRS.test(String(tileMatrixSet.crs ?? ""))
+  const factor = GEOGRAPHIC_CRS.test(crsName(tileMatrixSet.crs))
     ? METERS_PER_DEGREE
     : 1;
   for (const matrix of tileMatrixSet.tileMatrices) {
-    const cellSize = isRecord(matrix) ? Number(matrix.cellSize) : NaN;
-    if (isRecord(matrix) && typeof matrix.id === "string" && cellSize > 0) {
-      sizes.set(matrix.id, cellSize * factor);
+    if (typeof matrix.id === "string" && matrix.cellSize > 0) {
+      sizes.set(matrix.id, matrix.cellSize * factor);
     }
   }
   return sizes;
@@ -220,7 +257,7 @@ function tileMatrixCellSizes(tileMatrixSet: unknown): Map<string, number> {
 /**
  * GeoZarr: one child group per tile matrix listed in `tile_matrix_limits` (or,
  * without limits, per matrix of an inline tile matrix set). Each resolution is
- * the matrix's `cellSize`, or follows from the zoom for WebMercatorQuad.
+ * the matrix's `cellSize`, or follows from the zoom for a well-known set.
  * Finest first: by resolution when every matrix has one, else by zoom when
  * the matrices are numbered.
  */
@@ -231,15 +268,18 @@ function geoZarrEntries(
   const tileMatrixSet = multiscale.tile_matrix_set;
   const cellSizes = tileMatrixCellSizes(tileMatrixSet);
   const ids = isRecord(limits) ? Object.keys(limits) : [...cellSizes.keys()];
-  const isWebMercator =
-    tileMatrixSet === WEB_MERCATOR_QUAD ||
-    (isRecord(tileMatrixSet) && tileMatrixSet.id === WEB_MERCATOR_QUAD);
+  const name = isRecord(tileMatrixSet) ? tileMatrixSet.id : tileMatrixSet;
+  const zoom0 = (Object.values(WellKnownTileMatrixSet) as unknown[]).includes(
+    name
+  )
+    ? WELL_KNOWN_ZOOM0_CELL_SIZE_METERS[name as TWellKnownTileMatrixSet]
+    : undefined;
   const entries = ids.map((id) => ({
     path: id,
     resolution:
       cellSizes.get(id) ??
-      (isWebMercator && /^\d+$/.test(id)
-        ? WEB_MERCATOR_ZOOM0_METERS_PER_PIXEL / 2 ** Number(id)
+      (zoom0 !== undefined && /^\d+$/.test(id)
+        ? zoom0 / 2 ** Number(id)
         : undefined),
   }));
   if (entries.every(({ resolution }) => resolution !== undefined)) {
