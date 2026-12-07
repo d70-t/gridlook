@@ -58,9 +58,10 @@ selected data variable in order:
    with the [`proj`](https://github.com/zarr-conventions/geo-proj) convention
    (`proj:code`, `proj:wkt2` or `proj:projjson`), the grid is a projected
    `regular` grid in the CRS the `proj:*` attribute names (polar
-   stereographic is `curvilinear`, as below). A store without `x`/`y`
-   coordinate arrays gets its axes from the `spatial:transform` and the array
-   shape (cell centres for `pixel` registration, grid lines for `node`); a
+   stereographic is `curvilinear`, as below). Its projected x/y dimensions
+   are the last two entries of `spatial:dimensions` (Y, then X), whatever
+   their names. A store without coordinate arrays for them gets its axes from
+   the `spatial:transform` and the array shape (cell centres for `pixel` registration, grid lines for `node`); a
    rotated or sheared transform is not supported.
 
 5. **Dimension names**

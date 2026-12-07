@@ -7,7 +7,7 @@ import {
   type TProjectedGridCoordinates,
 } from "./crsInverse.ts";
 import { lookupCRS } from "./crsLookup.ts";
-import { geoZarrAxes } from "./geoZarr.ts";
+import { geoZarrAxes, geoZarrXYNames } from "./geoZarr.ts";
 import { expandLonMajorCells } from "./irregularGridHelpers.ts";
 import { currentLevel } from "./levels.ts";
 import { getProjectedGrid } from "./projectedGridCache.ts";
@@ -432,14 +432,25 @@ function isProjectedCoordinate(
   );
 }
 
-// Projected x/y dimensions, recognized by their name or by the CF
-// standard_name or axis (with a length unit) of their coordinate variable.
-// Null if either is missing.
+// Projected x/y dimensions, named by GeoZarr `spatial:dimensions`, else
+// recognized by their name or by the CF standard_name or axis (with a length
+// unit) of their coordinate variable. Null if either is missing.
 export async function findProjectedXYNames(
   datasources: TSources,
   variable: string,
   dimensions: string[]
 ) {
+  const geoZarr = geoZarrXYNames(
+    (await getGeoZarrAttrs(datasources, variable).catch(() => null))?.attrs ??
+      {}
+  );
+  if (
+    geoZarr &&
+    dimensions.includes(geoZarr.xName) &&
+    dimensions.includes(geoZarr.yName)
+  ) {
+    return geoZarr;
+  }
   const attrs = await getDimensionCoordinateAttrs(
     datasources,
     variable,
@@ -518,9 +529,9 @@ export async function hasTrailingProjectedXYDimensions(
   return names?.xName === xName && names.yName === yName;
 }
 
-// GeoZarr arrays may carry a `spatial:transform` instead of coordinate
-// arrays, on the array or inherited from its parent group.
-async function loadGeoZarrAxes(datasources: TSources, variable: string) {
+// The attributes of a variable with those inherited from its parent group,
+// where GeoZarr conventions may be declared.
+async function getGeoZarrAttrs(datasources: TSources, variable: string) {
   const [array, group] = await Promise.all([
     ZarrDataManager.getVariableInfoByDatasetSources(datasources, variable),
     ZarrDataManager.getParentGroup(
@@ -529,7 +540,14 @@ async function loadGeoZarrAxes(datasources: TSources, variable: string) {
       datasources.zarr_format
     ),
   ]);
-  return geoZarrAxes({ ...group.attrs, ...array.attrs }, array.shape);
+  return { attrs: { ...group.attrs, ...array.attrs }, shape: array.shape };
+}
+
+// GeoZarr arrays may carry a `spatial:transform` instead of coordinate
+// arrays.
+async function loadGeoZarrAxes(datasources: TSources, variable: string) {
+  const { attrs, shape } = await getGeoZarrAttrs(datasources, variable);
+  return geoZarrAxes(attrs, shape);
 }
 
 export async function loadGridAxes(

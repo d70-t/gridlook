@@ -15,6 +15,20 @@ export function isGeoZarrAttrs(attrs: Record<string, unknown>) {
 }
 
 /**
+ * The projected y and x dimension names of a GeoZarr array: the last two
+ * entries of `spatial:dimensions`, which lists Y before X. Null without the
+ * convention.
+ */
+export function geoZarrXYNames(attrs: Record<string, unknown>) {
+  const spatial = SpatialAttrsSchema.safeParse(attrs);
+  if (!spatial.success) {
+    return null;
+  }
+  const [yName, xName] = spatial.data["spatial:dimensions"].slice(-2);
+  return { xName, yName };
+}
+
+/**
  * The cell-centre x and y axes of an array of `shape` (trailing dimensions
  * y, x) from its `spatial:transform` `[a, b, c, d, e, f]`: x = a·col + c,
  * y = e·row + f. Null without an axis-aligned transform.

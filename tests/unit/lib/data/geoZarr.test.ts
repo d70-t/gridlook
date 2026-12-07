@@ -1,6 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { loadGridAxes } from "@/lib/data/coordinateVariables.ts";
+import {
+  findProjectedXYNames,
+  hasTrailingProjectedXYDimensions,
+  loadGridAxes,
+} from "@/lib/data/coordinateVariables.ts";
 import { getGridType, GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
@@ -157,4 +161,32 @@ it("still fails without coordinates and without an axis-aligned transform", asyn
   await expect(loadGridAxes(SOURCES, VARIABLE, ["y", "x"])).rejects.toThrow(
     "No variable y"
   );
+});
+
+it("names the projected axes from spatial:dimensions when they are not x/y", async () => {
+  const dimensions = ["time", "northing", "easting"];
+  const utm = {
+    "spatial:dimensions": ["northing", "easting"],
+    "spatial:transform": [1000, 0, 500000, 0, -1000, 4650000],
+    "proj:code": "EPSG:32612",
+  };
+  mockStore({ [VARIABLE]: { attrs: utm, shape: [1, 2, 3] } });
+  vi.mocked(ZarrDataManager.getDimensionNames).mockResolvedValue(dimensions);
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.REGULAR
+  );
+  expect(await findProjectedXYNames(SOURCES, VARIABLE, dimensions)).toEqual({
+    xName: "easting",
+    yName: "northing",
+  });
+  expect(
+    await hasTrailingProjectedXYDimensions(SOURCES, VARIABLE, dimensions)
+  ).toBe(true);
+  const { x, y } = await loadGridAxes(SOURCES, VARIABLE, dimensions);
+  expect([...x]).toEqual([500500, 501500, 502500]);
+  expect([...y]).toEqual([4649500, 4648500]);
+  // Dimensions the convention does not name stay with the other checks.
+  expect(
+    await findProjectedXYNames(SOURCES, VARIABLE, ["lat", "lon"])
+  ).toBeNull();
 });
