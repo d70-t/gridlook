@@ -1,5 +1,3 @@
-import type { CRS, TileMatrixSet } from "@developmentseed/morecantile";
-
 import {
   isLatitudeName,
   isLongitudeName,
@@ -30,8 +28,8 @@ const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS;
 // OGC well-known tile matrix sets a `tile_matrix_set` may name instead of
 // defining inline, with the cell size of their zoom 0 (matrices are numbered
 // by zoom, each halving the cell size) in metres.
-// ponytail: morecantile 0.10.0 ships the TileMatrixSet types but no registry
-// of the well-known sets, so these two are listed here.
+// ponytail: only these two are known by name; other OGC sets need an inline
+// definition.
 const WellKnownTileMatrixSet = {
   WEB_MERCATOR_QUAD: "WebMercatorQuad",
   WORLD_CRS84_QUAD: "WorldCRS84Quad",
@@ -219,9 +217,17 @@ export function groupArrayAssets(
 // Geographic CRSs whose tile matrix `cellSize` is in degrees.
 const GEOGRAPHIC_CRS = /(CRS84|EPSG\W*(0\W*)?4326)$/i;
 
+// The parts of an OGC tile matrix set (TileMatrixSetDefinition) read here.
+type TCRS = string | { uri?: unknown; [key: string]: unknown };
+type TTileMatrixSet = {
+  id?: unknown;
+  crs?: TCRS;
+  tileMatrices: { id?: unknown; cellSize?: unknown }[];
+};
+
 // The CRS of an OGC tile matrix set as a string: an identifier or URI.
 // ponytail: a PROJJSON `wkt` or `referenceSystem` object is taken as projected.
-function crsName(crs: CRS | undefined) {
+function crsName(crs: TCRS | undefined) {
   if (typeof crs === "string") {
     return crs;
   }
@@ -229,7 +235,7 @@ function crsName(crs: CRS | undefined) {
 }
 
 // ponytail: the set is not validated against the OGC schema beyond this.
-function isTileMatrixSet(value: unknown): value is TileMatrixSet {
+function isTileMatrixSet(value: unknown): value is TTileMatrixSet {
   return isRecord(value) && Array.isArray(value.tileMatrices);
 }
 
@@ -247,8 +253,9 @@ function tileMatrixCellSizes(tileMatrixSet: unknown): Map<string, number> {
     ? METERS_PER_DEGREE
     : 1;
   for (const matrix of tileMatrixSet.tileMatrices) {
-    if (typeof matrix.id === "string" && matrix.cellSize > 0) {
-      sizes.set(matrix.id, matrix.cellSize * factor);
+    const cellSize = Number(matrix.cellSize);
+    if (typeof matrix.id === "string" && cellSize > 0) {
+      sizes.set(matrix.id, cellSize * factor);
     }
   }
   return sizes;
