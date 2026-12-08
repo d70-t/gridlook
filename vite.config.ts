@@ -53,6 +53,9 @@ logger.warnOnce = (msg, options) => {
 export default defineConfig({
   customLogger: logger,
   plugins: [vue(), glsl(), wasm(), netCDFWorkerWasm()],
+  // Dev transforms default to esnext, leaving `using` declarations untouched;
+  // Safari can't parse them yet.
+  oxc: { target: "es2022" },
   optimizeDeps: {
     exclude: ["@earthyscience/netcdf4-wasm"],
   },
