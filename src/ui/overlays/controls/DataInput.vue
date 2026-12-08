@@ -299,10 +299,11 @@ function onLocalZarrSelected(event: Event) {
           ? "The selection contains no hidden files (names starting with " +
             '"."). This could be a directory that is not a Zarr store, or ' +
             "the browser may have left hidden files out (Safari can do " +
-            "this), which drops Zarr v2 metadata."
+            "this), which drops Zarr v2 metadata. In that case, open the " +
+            "store in another browser, such as Firefox or Chrome."
           : "This could be a directory that is not a Zarr store, or one " +
             "that contains the store. Select the .zarr directory itself."),
-      duration: 12000,
+      duration: 30000,
       type: ToastType.DANGER,
     });
     return;
