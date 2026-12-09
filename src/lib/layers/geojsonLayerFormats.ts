@@ -282,6 +282,9 @@ export async function loadGeoJsonLayerFromUrl(
       adapter: "fetch",
       responseType: "stream",
       signal: controller.signal,
+      // axios' fetch adapter adds "User-Agent: axios/x.y.z"; Firefox sends
+      // it, which forces a CORS preflight that many data servers reject
+      headers: { "User-Agent": false },
     });
     const reader = response.data.getReader();
     const decoder = new TextDecoder();
