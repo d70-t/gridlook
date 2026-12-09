@@ -42,10 +42,6 @@ vec2 rotateCorner(vec2 corner) {
 // the constant cutoff the line builder applies to its <= 2 degree segments.
 const float AZIMUTHAL_SPAN_SLACK = 1.0;
 
-bool isInvalidProjection(vec3 projected) {
-  return is_nan(projected.x) || is_nan(projected.y) || is_nan(projected.z);
-}
-
 // Great-circle separation of two lat/lon corners, in radians.
 float angularSeparation(vec2 a, vec2 b) {
   float latA = a.x * DEG_TO_RAD;

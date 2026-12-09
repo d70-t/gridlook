@@ -14,10 +14,6 @@ varying float vHidden;
 varying vec2 vProjectedXY;
 varying vec3 vGlobePosition;
 
-bool isInvalidProjection(vec3 projected) {
-  return is_nan(projected.x) || is_nan(projected.y) || is_nan(projected.z);
-}
-
 void main() {
   vec3 projected = projectLatLon(
     latLon.x,
