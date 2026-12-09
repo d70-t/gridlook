@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 import { ProjectionHelper } from "../projection/projectionUtils.ts";
 
-type TGeometryOptions = {
+export type TGeometryOptions = {
   radius?: number;
   zOffset?: number;
 };

@@ -15,13 +15,8 @@ import * as THREE from "three";
 
 import { ProjectionHelper } from "../projection/projectionUtils.ts";
 
-import { unwrapLongitude } from "./geojson.ts";
+import { type TGeometryOptions, unwrapLongitude } from "./geojson.ts";
 import { featurePolygons } from "./geojsonGeometry.ts";
-
-type TGeometryOptions = {
-  radius?: number;
-  zOffset?: number;
-};
 
 // The triangles of a layer while they are collected: six numbers each (lon,
 // lat of the three corners, in the unwrapped lon/lat plane) and the feature
