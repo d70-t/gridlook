@@ -31,11 +31,22 @@ import {
   CAMERA_VERTICAL_FOV_DEGREES,
   getGlobeFitCameraDistance,
   getCameraDistanceForVerticalSpan,
-  getGlobeMovementScale,
-  getVisibleVerticalSpan,
 } from "@/lib/camera/cameraSettings.ts";
 import {
+  dragGlobe,
+  followGlobe,
+  getGlobeView,
+  globePointAt,
+  roundBearing,
+  setGlobeView,
+  turnGlobeBy,
+  turnGlobeNorthUp,
+} from "@/lib/camera/globeCamera.ts";
+import {
   handleKeyDown,
+  isOrbitControlsBusy,
+  pinchZoom,
+  surfacePointAt,
   useSurfaceZoom,
 } from "@/lib/camera/OrbitControlsAddOn.ts";
 import { getRegionalCameraPosition } from "@/lib/camera/regionalCamera.ts";
@@ -90,6 +101,7 @@ export function useGridScene(options: UseGridSceneOptions) {
   } = options;
 
   const store = useGlobeControlStore();
+  const northLocked = () => store.northLocked;
   const urlParameterStore = useUrlParameterStore();
   let initialRegionalFitPending =
     !cameraState.decodeCameraFromURL() &&
@@ -120,6 +132,20 @@ export function useGridScene(options: UseGridSceneOptions) {
   let lastPointerPosition: { clientX: number; clientY: number } | null = null;
   let touchPickStart: { clientX: number; clientY: number } | null = null;
   let touchPickMoved = false;
+  // A drag of the globe: the pointer, where it last was (normalised device
+  // coordinates), and the point of the globe it holds, if it is on the
+  // globe.
+  let globeDrag:
+    | {
+        pointerId: number;
+        cursor: THREE.Vector2;
+        grabbed: THREE.Vector3 | null;
+      }
+    | undefined = undefined;
+  // Where a drag has the camera: the camera drawn follows it (see
+  // followGlobe) until it is there. Anything else that moves the camera
+  // lets go of it.
+  let globeTarget: THREE.PerspectiveCamera | undefined = undefined;
 
   let projectionDragActive = false;
   let dragStartX = 0;
@@ -149,6 +175,9 @@ export function useGridScene(options: UseGridSceneOptions) {
   // metre on the globe, so cell edges get ragged this close; closer views
   // need camera-relative positions (or analytic sphere rendering).
   const GLOBE_MIN_CAMERA_DISTANCE = 1.0002;
+  // Auto-rotation: once around in 30 s at 60 frames a second, about the
+  // globe's axis.
+  const AUTO_ROTATION = new THREE.Vector3(0, 0, (-2 * Math.PI) / 1800);
   let targetOffset = 0;
   let isInMotion = false;
   let updatingProjectionCenterFromCamera = false;
@@ -228,6 +257,7 @@ export function useGridScene(options: UseGridSceneOptions) {
         ? camera.position.z
         : camera.position.length() - 1;
       const near = Math.min(isFlat ? 0.005 : 0.1, altitude / 2);
+      store.bearing = isFlat ? 0 : roundBearing(getGlobeView(camera).bearing);
       if (camera.near !== near) {
         camera.near = near;
         camera.updateProjectionMatrix();
@@ -681,6 +711,7 @@ export function useGridScene(options: UseGridSceneOptions) {
 
     controls.enablePan = true;
     controls.enableRotate = false;
+    controls.touches.ONE = THREE.TOUCH.ROTATE;
     controls.enableDamping = false;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
@@ -699,18 +730,15 @@ export function useGridScene(options: UseGridSceneOptions) {
     // fully within the viewport on both axes, with a small 5 % margin.
     const targetDistance = getGlobeFitCameraDistance(cam.aspect, cam.fov);
 
-    // North up. A drag across a pole can leave the globe south up (see
-    // useFreeOrbit); that roll is session-only, as the URL holds the camera's
-    // lat/lon/alt and nothing else, so a reload or a shared link opens the
-    // same place north up.
-    cam.up.set(0, 0, 1);
     cam.near = 0.1;
     cam.far = 1000;
     cam.updateProjectionMatrix();
     controls.enablePan = false;
-    controls.enableRotate = true;
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
+    // The globe is turned here (see globeCamera.ts): OrbitControls would
+    // keep north up and stop at the poles. A pinch is zoomed here as well
+    // (see pinchZoom), which leaves OrbitControls no touch to act on.
+    controls.enableRotate = false;
+    controls.touches.ONE = null;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.ROTATE,
       MIDDLE: THREE.MOUSE.DOLLY,
@@ -721,39 +749,24 @@ export function useGridScene(options: UseGridSceneOptions) {
     applyProjectionCenterToGlobeCamera(cam, controls, targetDistance);
   }
 
-  function getProjectionCenterCameraPosition(distance: number) {
-    const center = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
-    const latRad = THREE.MathUtils.degToRad(center.lat);
-    const lonRad = THREE.MathUtils.degToRad(center.lon);
-
-    return new THREE.Vector3(
-      Math.cos(latRad) * Math.cos(lonRad),
-      Math.cos(latRad) * Math.sin(lonRad),
-      Math.sin(latRad)
-    ).multiplyScalar(distance);
-  }
-
   function applyProjectionCenterToGlobeCamera(
     cam: THREE.PerspectiveCamera,
     controls: OrbitControls,
-    distance: number
+    distance: number,
+    bearing = 0
   ) {
-    cam.position.copy(
-      getProjectionCenterCameraPosition(
-        Math.max(distance, controls.minDistance)
-      )
+    globeTarget = undefined;
+    setGlobeView(
+      cam,
+      { ...(projectionCenter.value ?? DEFAULT_PROJECTION_CENTER), bearing },
+      Math.max(distance, controls.minDistance)
     );
     controls.target.set(0, 0, 0);
-    cam.lookAt(controls.target);
     controls.update();
   }
 
   function syncProjectionCenterFromCamera(cam: THREE.PerspectiveCamera) {
-    const center = ProjectionHelper.cartesianToLatLon(
-      cam.position.x,
-      cam.position.y,
-      cam.position.z
-    );
+    const center = getGlobeView(cam);
     const nextCenter = {
       lat: roundProjectionCenter(Math.max(-90, Math.min(90, center.lat))),
       lon: roundProjectionCenter(
@@ -795,7 +808,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       return;
     }
 
-    applyProjectionCenterToGlobeCamera(cam, controls, distance);
+    applyProjectionCenterToGlobeCamera(cam, controls, distance, state.bearing);
   }
 
   function applyCameraTarget(
@@ -828,12 +841,11 @@ export function useGridScene(options: UseGridSceneOptions) {
       return;
     }
 
+    globeTarget = undefined;
     if (projectionHelper.value.isFlat) {
       configureFlatProjectionCamera(cam, controls);
-      controls.autoRotate = false;
     } else {
       configureGlobeProjectionCamera(cam, controls);
-      controls.autoRotate = store.isRotating;
     }
 
     applyCameraTarget(cam, controls);
@@ -866,6 +878,8 @@ export function useGridScene(options: UseGridSceneOptions) {
       controls.target.set(cam.position.x, cam.position.y, 0);
     } else {
       controls.target.set(0, 0, 0);
+      globeTarget = undefined;
+      setGlobeView(cam, { bearing: 0 });
       syncProjectionCenterFromCamera(cam);
     }
     controls.update();
@@ -900,6 +914,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     camera.position
       .copy(position)
       .setLength(Math.max(position.length(), orbitControls.minDistance));
+    setGlobeView(camera, { bearing: 0 });
     orbitControls.target.set(0, 0, 0);
     applyCameraTarget(camera, orbitControls);
     syncProjectionCenterFromCamera(camera);
@@ -928,9 +943,15 @@ export function useGridScene(options: UseGridSceneOptions) {
     camera.lookAt(center);
 
     orbitControls = new OrbitControls(camera, renderer.domElement);
-    useSurfaceZoom(orbitControls, () => projectionHelper.value.isFlat);
+    useSurfaceZoom(
+      orbitControls,
+      () => projectionHelper.value.isFlat,
+      northLocked
+    );
     orbitControls.minDistance = GLOBE_MIN_CAMERA_DISTANCE;
     orbitControls.enablePan = false;
+    // two fingers zoom about the point between them (see pinchZoom)
+    orbitControls.touches.TWO = null;
 
     updateBaseSurface();
     configureCameraForProjection();
@@ -1072,9 +1093,6 @@ export function useGridScene(options: UseGridSceneOptions) {
 
   function toggleRotate() {
     store.toggleRotating();
-    if (!projectionHelper.value.isFlat) {
-      getOrbitControls()!.autoRotate = store.isRotating;
-    }
     animationLoop();
   }
 
@@ -1092,6 +1110,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     }
   }
 
+  /** Runs the animation callbacks; returns the seconds since the last frame. */
   function runAnimationCallbacks(timestamp: number) {
     const deltaSeconds = Math.min(
       Math.max((timestamp - (lastAnimationTime ?? timestamp)) / 1000, 0),
@@ -1101,23 +1120,27 @@ export function useGridScene(options: UseGridSceneOptions) {
     for (const callback of animationCallbacks) {
       callback(deltaSeconds);
     }
+    return deltaSeconds;
   }
 
-  function updateRotationSpeed() {
-    if (projectionHelper.value.isFlat || !orbitControls || !camera) {
+  function updateAutoRotation() {
+    if (!store.isRotating) {
       return;
     }
-    // Normalize by the visible span so navigation sensitivity remains tied to
-    // apparent zoom instead of changing when the camera lens changes.
-    const normalizedDistance =
-      getVisibleVerticalSpan(camera.position.length(), camera.fov) / 4;
-    orbitControls.rotateSpeed =
-      Math.min(1, 0.01 + normalizedDistance ** 2) *
-      getGlobeMovementScale(camera.position.length());
-  }
-
-  function updateFlatProjectionRotation() {
-    if (!store.isRotating || !projectionHelper.value.isFlat) {
+    if (!projectionHelper.value.isFlat) {
+      // Paused while the globe is dragged, pinched or dollied.
+      if (
+        camera &&
+        orbitControls &&
+        canvasPointers.size === 0 &&
+        !isOrbitControlsBusy(orbitControls)
+      ) {
+        turnGlobeBy(camera, AUTO_ROTATION, northLocked());
+        // the end of a drag the camera still follows goes round with it
+        if (globeTarget) {
+          turnGlobeBy(globeTarget, AUTO_ROTATION, northLocked());
+        }
+      }
       return;
     }
     const center = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
@@ -1134,12 +1157,26 @@ export function useGridScene(options: UseGridSceneOptions) {
     );
   }
 
+  /** One frame of the camera following a drag (see globeTarget). */
+  function followGlobeTarget(deltaSeconds: number) {
+    if (
+      camera &&
+      globeTarget &&
+      !projectionHelper.value.isFlat &&
+      followGlobe(camera, globeTarget, deltaSeconds, northLocked())
+    ) {
+      globeTarget = undefined;
+      // the last step can be too small to count as a move
+      syncProjectionCenterFromCamera(camera);
+    }
+  }
+
   function animationLoop(timestamp = performance.now()) {
     cancelAnimationFrame(frameId.value);
-    runAnimationCallbacks(timestamp);
+    const deltaSeconds = runAnimationCallbacks(timestamp);
 
-    updateFlatProjectionRotation();
-    updateRotationSpeed();
+    updateAutoRotation();
+    followGlobeTarget(deltaSeconds);
 
     const controlsUpdated = render();
     const userInteractionActive = mouseDown || wheelActive;
@@ -1187,6 +1224,7 @@ export function useGridScene(options: UseGridSceneOptions) {
   }
 
   function onInteractionStart() {
+    globeTarget = undefined;
     initialRegionalFitPending = false;
     mouseDown = true;
     idleFrameCount = 0;
@@ -1200,6 +1238,7 @@ export function useGridScene(options: UseGridSceneOptions) {
   }
 
   function onWheelInteraction() {
+    globeTarget = undefined;
     initialRegionalFitPending = false;
     wheelActive = true;
     idleFrameCount = 0;
@@ -1283,8 +1322,201 @@ export function useGridScene(options: UseGridSceneOptions) {
     );
   }
 
+  function canvasCursor(event: PointerEvent) {
+    const rect = canvas.value!.getBoundingClientRect();
+    return new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+  }
+
+  // The pointers pressed on the canvas and where each last was.
+  const canvasPointers = new Map<number, THREE.Vector2>();
+  // A pinch: where the middle between its two fingers last was and the
+  // surface point it holds there, if that is on the surface; how far apart
+  // the fingers were and how far off the camera when it began.
+  let pinch:
+    | {
+        cursor: THREE.Vector2;
+        anchor: THREE.Vector3 | null;
+        spacing: number;
+        distance: number;
+      }
+    | undefined = undefined;
+  // Fingers closer together than this, in half heights of the canvas, count
+  // as this far apart: the spacing of two that touch is mostly noise.
+  const PINCH_MIN_SPACING = 0.05;
+
+  /** The middle between the two fingers of a pinch and how far apart they are. */
+  function pinchFingers() {
+    const [a, b] = [...canvasPointers.values()];
+    return {
+      cursor: a.clone().add(b).multiplyScalar(0.5),
+      spacing: Math.max(
+        PINCH_MIN_SPACING,
+        Math.hypot((a.x - b.x) * camera!.aspect, a.y - b.y)
+      ),
+    };
+  }
+
+  /**
+   * Take hold with the pointers that are down: of the globe with one, of the
+   * point between them with two, a pinch, on the globe or a flat map. More
+   * than two hold nothing.
+   */
+  function takeHold() {
+    const [[pointerId, cursor] = []] = canvasPointers;
+    const isFlat = projectionHelper.value.isFlat;
+    globeDrag =
+      camera &&
+      !isFlat &&
+      pointerId !== undefined &&
+      cursor &&
+      canvasPointers.size === 1
+        ? {
+            pointerId,
+            cursor,
+            grabbed: globePointAt(camera, cursor),
+          }
+        : undefined;
+    pinch = undefined;
+    if (camera && orbitControls && canvasPointers.size === 2) {
+      const fingers = pinchFingers();
+      pinch = {
+        ...fingers,
+        anchor: surfacePointAt(orbitControls, fingers.cursor, isFlat),
+        distance: camera.position.distanceTo(orbitControls.target),
+      };
+    }
+  }
+
+  /** One move of a finger of a pinch (see pinchZoom). */
+  function movePinch(held: NonNullable<typeof pinch>) {
+    const { cursor, spacing } = pinchFingers();
+    held.anchor = pinchZoom(
+      orbitControls!,
+      held.anchor,
+      held.cursor,
+      cursor,
+      held.distance,
+      held.spacing / spacing,
+      projectionHelper.value.isFlat,
+      northLocked()
+    );
+    held.cursor = cursor;
+    drawPointerMove();
+  }
+
+  /**
+   * A pointer moved the camera: the loop draws that, also where no press
+   * started it or it has come to rest under a finger held still.
+   */
+  function drawPointerMove() {
+    idleFrameCount = 0;
+    if (!isInMotion) {
+      animationLoop();
+    }
+  }
+
+  function onGlobePointerDown(event: PointerEvent) {
+    if (event.button !== 0 || isDisplayMode.value) {
+      return;
+    }
+    // A second finger makes it a pinch, which lets go of the globe.
+    globeTarget = undefined;
+    if (event.isPrimary) {
+      // the first pointer of a gesture: one whose release never arrived
+      // would otherwise count as a finger still down for good
+      canvasPointers.clear();
+    }
+    canvasPointers.set(event.pointerId, canvasCursor(event));
+    takeHold();
+  }
+
+  function onGlobePointerMove(event: PointerEvent) {
+    if (!canvasPointers.has(event.pointerId)) {
+      return;
+    }
+    if (event.pointerType !== "touch" && (event.buttons & 1) === 0) {
+      // the button is down no more: its release never arrived
+      onGlobePointerUp(event);
+      return;
+    }
+    const cursor = canvasCursor(event);
+    canvasPointers.set(event.pointerId, cursor);
+    if (pinch) {
+      movePinch(pinch);
+      return;
+    }
+    if (!camera || globeDrag?.pointerId !== event.pointerId) {
+      return;
+    }
+    // the drag moves where the camera is going, which is drawn following it
+    const target = (globeTarget ??= camera.clone());
+    // A view locked north up has no twist: shift then drags as without it.
+    if (event.shiftKey && event.pointerType !== "touch" && !northLocked()) {
+      // Twist the view about the point below the camera, in the centre of
+      // the canvas, by the angle the pointer moves around it: what is under
+      // the pointer goes round with it.
+      const { aspect } = target;
+      const around = (at: THREE.Vector2) => Math.atan2(at.y, at.x * aspect);
+      // Next to the centre the angle swings by half a turn within a pixel:
+      // no twist within a twentieth of the canvas height of it.
+      const steady = (at: THREE.Vector2) =>
+        Math.hypot(at.x * aspect, at.y) > 0.1;
+      const moved =
+        steady(cursor) && steady(globeDrag.cursor)
+          ? around(cursor) - around(globeDrag.cursor)
+          : 0;
+      turnGlobeBy(
+        target,
+        target.position
+          .clone()
+          .normalize()
+          // the shorter way round, as the angle wraps at half a turn
+          .multiplyScalar(-Math.atan2(Math.sin(moved), Math.cos(moved)))
+      );
+      // Nothing is held: letting go of shift grabs the globe anew.
+      globeDrag.grabbed = null;
+    } else {
+      globeDrag.grabbed = dragGlobe(
+        target,
+        globeDrag.grabbed,
+        globeDrag.cursor,
+        cursor,
+        northLocked()
+      );
+    }
+    globeDrag.cursor = cursor;
+    drawPointerMove();
+  }
+
+  function onGlobePointerUp(event: PointerEvent) {
+    if (!canvasPointers.delete(event.pointerId)) {
+      return;
+    }
+    // The finger left of a pinch takes hold of the globe again; the two left
+    // of three pinch anew.
+    takeHold();
+  }
+
   function setupInteractionListeners() {
     setupHoverListeners();
+
+    // OrbitControls captures the pointer it is pressed with, so the moves
+    // and the release of a drag arrive here from outside the canvas too.
+    useEventListener(canvas.value, "pointerdown", onGlobePointerDown, {
+      passive: true,
+    });
+    useEventListener(canvas.value, "pointermove", onGlobePointerMove, {
+      passive: true,
+    });
+    useEventListener(canvas.value, "pointerup", onGlobePointerUp, {
+      passive: true,
+    });
+    useEventListener(canvas.value, "pointercancel", onGlobePointerUp, {
+      passive: true,
+    });
 
     useEventListener(canvas.value, "wheel", onWheelInteraction, {
       passive: true,
@@ -1299,7 +1531,14 @@ export function useGridScene(options: UseGridSceneOptions) {
     useEventListener(canvas.value, "touchstart", onInteractionStart, {
       passive: true,
     });
-    useEventListener(canvas.value, "touchend", onInteractionEnd, {
+    // lifting one finger of several ends nothing
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length === 0) {
+        onInteractionEnd();
+      }
+    };
+    useEventListener(canvas.value, "touchend", onTouchEnd, { passive: true });
+    useEventListener(canvas.value, "touchcancel", onTouchEnd, {
       passive: true,
     });
   }
@@ -1397,7 +1636,12 @@ export function useGridScene(options: UseGridSceneOptions) {
 
       if (navigationKeys.includes(e.key)) {
         onInteractionStart();
-        handleKeyDown(e, getOrbitControls()!, projectionHelper.value.isFlat);
+        handleKeyDown(
+          e,
+          getOrbitControls()!,
+          projectionHelper.value.isFlat,
+          northLocked()
+        );
         onInteractionEnd();
       }
     });
@@ -1449,13 +1693,37 @@ export function useGridScene(options: UseGridSceneOptions) {
   // Sync rotation when store.isRotating is changed externally (e.g. presenter mode)
   watch(
     () => store.isRotating,
-    (rotating) => {
-      if (!projectionHelper.value.isFlat) {
-        const oc = getOrbitControls();
-        if (oc) {
-          oc.autoRotate = rotating;
-        }
+    () => {
+      globeTarget = undefined;
+      animationLoop();
+    }
+  );
+
+  watch(
+    () => store.bearingRequest,
+    (request) => {
+      const cam = getCamera();
+      // A presenter display follows its controller.
+      if (
+        !cam ||
+        !request ||
+        projectionHelper.value.isFlat ||
+        isDisplayMode.value
+      ) {
+        return;
       }
+      // The camera turns there as it follows a drag, from where it is
+      // heading. Timed from now: the first frame of a resting loop would
+      // cover the whole frame cap.
+      const target = (globeTarget ?? cam).clone();
+      if (request.bearing === 0) {
+        turnGlobeNorthUp(target);
+      } else {
+        setGlobeView(target, { bearing: request.bearing });
+      }
+      globeTarget = target;
+      lastAnimationTime = undefined;
+      idleFrameCount = 0;
       animationLoop();
     }
   );
@@ -1472,7 +1740,14 @@ export function useGridScene(options: UseGridSceneOptions) {
       if (!cam || !controls) {
         return;
       }
-      applyProjectionCenterToGlobeCamera(cam, controls, cam.position.length());
+      // A new centre opens north up. A presenter display's follows its
+      // controller's, whose bearing arrives apart from the centre.
+      applyProjectionCenterToGlobeCamera(
+        cam,
+        controls,
+        cam.position.length(),
+        isDisplayMode.value ? cameraState.decodeCameraFromURL()?.bearing : 0
+      );
       cameraState.encodeCameraToURL(cam, projectionHelper.value.isFlat);
       redraw();
     },
@@ -1484,6 +1759,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       urlParameterStore.paramCameraPx,
       urlParameterStore.paramCameraPy,
       urlParameterStore.paramCameraAlt,
+      urlParameterStore.paramCameraBearing,
     ],
     () => {
       // This watcher is only relevant in presenter display mode where camera state is synced via URL.

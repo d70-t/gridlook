@@ -96,10 +96,16 @@ export function usePresenterSync(
     selection,
     levelWhole,
     levelRangeShared,
+    northLocked,
   } = storeToRefs(store);
 
-  const { paramCameraPx, paramCameraPy, paramCameraAlt, paramGridType } =
-    storeToRefs(urlParameterStore);
+  const {
+    paramCameraPx,
+    paramCameraPy,
+    paramCameraAlt,
+    paramCameraBearing,
+    paramGridType,
+  } = storeToRefs(urlParameterStore);
 
   const { data, post } = useBroadcastChannel<
     TPresenterMessage,
@@ -168,9 +174,11 @@ export function usePresenterSync(
           : undefined,
       levelWhole: levelWhole.value,
       levelRangeShared: levelRangeShared.value ?? null,
+      northLocked: northLocked.value,
       paramCameraPx: paramCameraPx.value ?? "",
       paramCameraPy: paramCameraPy.value ?? "",
       paramCameraAlt: paramCameraAlt.value ?? "",
+      paramCameraBearing: paramCameraBearing.value ?? "",
       paramGridType: paramGridType.value,
     };
   }
@@ -262,6 +270,9 @@ export function usePresenterSync(
     if (payload.levelRangeShared !== undefined) {
       levelRangeShared.value = payload.levelRangeShared ?? undefined;
     }
+    if (payload.northLocked !== undefined) {
+      northLocked.value = payload.northLocked;
+    }
   }
 
   function applyLayerState(payload: TPresenterStatePayload) {
@@ -291,6 +302,9 @@ export function usePresenterSync(
     }
     if (payload.paramCameraAlt !== undefined) {
       paramCameraAlt.value = payload.paramCameraAlt || undefined;
+    }
+    if (payload.paramCameraBearing !== undefined) {
+      paramCameraBearing.value = payload.paramCameraBearing || undefined;
     }
     if (payload.paramGridType !== undefined) {
       paramGridType.value = payload.paramGridType || undefined;
@@ -430,9 +444,11 @@ export function usePresenterSync(
     () => JSON.stringify(selection.value),
     () => levelWhole.value,
     () => levelRangeShared.value,
+    () => northLocked.value,
     () => paramCameraPx.value,
     () => paramCameraPy.value,
     () => paramCameraAlt.value,
+    () => paramCameraBearing.value,
     () => paramGridType.value,
   ];
 

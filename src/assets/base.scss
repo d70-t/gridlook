@@ -200,6 +200,30 @@ input[type="range"]:focus-visible {
   box-shadow: none !important;
 }
 
+/* a row of the projection controls: label, inputs with a prefix, buttons */
+.projection-input {
+  text-align: right;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.projection-center .button.is-static {
+  min-width: 3rem;
+}
+
+.projection-center .projection-columns {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.projection-center .projection-columns > .column:first-child {
+  padding-left: 0;
+}
+
+.projection-center .projection-columns > .column:last-child {
+  padding-right: 0;
+}
+
 // dark cards drawn over the map
 .map-overlay-card {
   pointer-events: none;

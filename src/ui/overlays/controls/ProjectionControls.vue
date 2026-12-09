@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { storeToRefs } from "pinia";
 
+import Compass from "./Compass.vue";
 import ProjectionCenterInputs from "./ProjectionCenterInputs.vue";
 
 import { PROJECTION_TYPES } from "@/lib/projection/projectionUtils.ts";
@@ -35,5 +36,9 @@ const { projectionMode } = storeToRefs(store);
       </select>
     </div>
     <ProjectionCenterInputs />
+    <Compass
+      v-if="projectionMode === PROJECTION_TYPES.NEARSIDE_PERSPECTIVE"
+      class="mt-2"
+    />
   </div>
 </template>
