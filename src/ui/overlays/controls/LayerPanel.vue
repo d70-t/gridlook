@@ -115,7 +115,10 @@ const streamlineLoadingLabel = computed(() =>
 
 const fileInput = ref<HTMLInputElement>();
 const geoJsonUrl = ref("");
+// a GeoJSON layer still waiting for its URL, shown on top of the stack where
+// the layer will appear
 const geoJsonUrlFormOpen = ref(false);
+const geoJsonUrlInput = ref<HTMLInputElement>();
 const draggedId = ref<string | undefined>(undefined);
 const dropTargetIndex = ref<number | undefined>(undefined);
 const expandedLayerId = ref<string | undefined>(undefined);
@@ -468,7 +471,12 @@ function loadGeoJsonUrl() {
   }
   if (!addGeoJsonLayerFromUrl(url)) {
     logError("This URL already is a layer.", "GeoJSON layer");
+    return;
   }
+  closeGeoJsonUrlForm();
+}
+
+function closeGeoJsonUrlForm() {
   geoJsonUrl.value = "";
   geoJsonUrlFormOpen.value = false;
 }
@@ -789,6 +797,7 @@ function addLayer(action: TAddLayerAction) {
     fileInput.value?.click();
   } else if (action === ADD_LAYER_ACTIONS.GEOJSON_URL) {
     geoJsonUrlFormOpen.value = true;
+    void nextTick(() => geoJsonUrlInput.value?.focus());
   } else if (
     action === ADD_LAYER_ACTIONS.VARIABLE_IMAGE &&
     !store.gridExportLoading &&
@@ -859,6 +868,47 @@ function getLayerName(layer: TLayerEntry) {
 <template>
   <div class="column">
     <ul class="layer-stack mb-2">
+      <li v-if="geoJsonUrlFormOpen" class="layer-entry">
+        <span class="icon is-small">
+          <i class="fa-solid" :class="LAYER_ICONS[LAYER_KINDS.GEOJSON]"></i>
+        </span>
+        <span class="layer-name is-size-7">GeoJSON layer from URL</span>
+        <div class="layer-actions">
+          <button
+            class="button is-small is-light"
+            type="button"
+            title="Cancel"
+            aria-label="Cancel loading a GeoJSON layer"
+            @click="closeGeoJsonUrlForm"
+          >
+            <span class="icon is-small"><i class="fa-solid fa-xmark"></i></span>
+          </button>
+        </div>
+        <form
+          class="geojson-url-form field has-addons mb-0"
+          @submit.prevent="loadGeoJsonUrl"
+        >
+          <div class="control is-expanded">
+            <input
+              ref="geoJsonUrlInput"
+              v-model="geoJsonUrl"
+              class="input is-small"
+              type="url"
+              placeholder="https://…/regions.geojson"
+              aria-label="GeoJSON layer URL"
+            />
+          </div>
+          <div class="control">
+            <button
+              class="button is-small is-info"
+              type="submit"
+              :disabled="!geoJsonUrl.trim()"
+            >
+              Load
+            </button>
+          </div>
+        </form>
+      </li>
       <li
         v-for="layer in displayedLayerStack"
         :key="layer.id"
@@ -1435,41 +1485,6 @@ function getLayerName(layer: TLayerEntry) {
         </SelectListbox>
       </SelectPopover>
     </SelectRoot>
-    <form
-      v-if="geoJsonUrlFormOpen"
-      class="field has-addons mt-2 mb-0"
-      @submit.prevent="loadGeoJsonUrl"
-    >
-      <div class="control is-expanded">
-        <input
-          v-model="geoJsonUrl"
-          class="input is-small"
-          type="url"
-          placeholder="https://…/regions.geojson"
-          aria-label="GeoJSON layer URL"
-        />
-      </div>
-      <div class="control">
-        <button
-          class="button is-small is-info"
-          type="submit"
-          :disabled="!geoJsonUrl.trim()"
-        >
-          Load
-        </button>
-      </div>
-      <div class="control">
-        <button
-          class="button is-small is-light"
-          type="button"
-          title="Cancel"
-          aria-label="Cancel loading a GeoJSON layer"
-          @click="geoJsonUrlFormOpen = false"
-        >
-          <span class="icon is-small"><i class="fa-solid fa-xmark"></i></span>
-        </button>
-      </div>
-    </form>
     <input
       ref="fileInput"
       :accept="LAYER_UPLOAD_ACCEPT"
@@ -1548,6 +1563,11 @@ function getLayerName(layer: TLayerEntry) {
 .layer-progress:hover .streamline-progress-tooltip,
 .layer-progress:focus-visible .streamline-progress-tooltip {
   visibility: visible;
+}
+
+.geojson-url-form {
+  flex-basis: 100%;
+  padding-left: 1.65rem;
 }
 
 .streamline-components {
@@ -1731,7 +1751,8 @@ function getLayerName(layer: TLayerEntry) {
 @media (max-width: 480px) {
   .volume-controls,
   .rgb-layer-controls,
-  .streamline-components {
+  .streamline-components,
+  .geojson-url-form {
     padding-left: 0;
   }
 }
