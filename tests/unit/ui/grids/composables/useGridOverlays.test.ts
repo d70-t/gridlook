@@ -139,9 +139,12 @@ it("draws a GeoJSON layer as fills, lines and points, styled from its entry", ()
   expect(fill.renderOrder).toBeLessThan(lines.renderOrder);
   expect(lines.renderOrder).toBeLessThan(dots.renderOrder);
   expect(fill.renderOrder).toBeGreaterThan(10);
-  // the globe hides its far side
-  expect(fill.material.depthTest).toBe(true);
-  expect(dots.material.depthTest).toBe(true);
+  // on the surface like the coastlines, so nothing shifts against them as the
+  // globe turns; the shaders hide the far side instead of the depth test
+  for (const object of [fill, lines, dots]) {
+    expect(object.material.uniforms.projectionRadius.value).toBe(1);
+    expect(object.material.depthTest).toBe(false);
+  }
 
   store.updateGeoJsonLayerStyle("mixed", {
     fillColor: "#ff0000",
@@ -209,7 +212,6 @@ it("follows the projection without rebuilding", () => {
   const fill = part("mixed", THREE.Mesh)!;
   const dots = part("mixed", THREE.Points)!;
   const globeType = dots.material.uniforms.projectionType.value;
-  expect(dots.material.uniforms.projectionRadius.value).toBeGreaterThan(1);
 
   for (const type of Object.values(PROJECTION_TYPES)) {
     projection.value = type;
@@ -218,11 +220,9 @@ it("follows the projection without rebuilding", () => {
     for (const object of [fill, dots, part("mixed", THREE.LineSegments)!]) {
       const { uniforms } = object.material;
       expect(uniforms.projectionType.value === globeType).toBe(isGlobe);
-      expect(uniforms.projectionRadius.value === 1).toBe(!isGlobe);
+      expect(uniforms.projectionRadius.value).toBe(1);
+      expect(object.material.depthTest).toBe(false);
     }
-    // a flat map has no far side to hide
-    expect(fill.material.depthTest).toBe(isGlobe);
-    expect(dots.material.depthTest).toBe(isGlobe);
   }
   expect(part("mixed", THREE.Mesh)).toBe(fill);
   scope.stop();

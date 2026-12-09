@@ -16,6 +16,7 @@ attribute float seamCopy;
 
 varying float vHidden;
 varying vec2 vProjectedXY;
+varying vec3 vGlobePosition;
 varying float vFeatureValue;
 // longitude from the map's center, for the cut at the map's edge; 0 where the
 // map has no such edge
@@ -64,6 +65,7 @@ void hide() {
 
 void main() {
   vFeatureValue = featureValue;
+  vGlobePosition = vec3(0.0);
   vHidden = 0.0;
   vSeamLon = 0.0;
   bool isCopy = seamCopy > 0.5;
@@ -75,6 +77,7 @@ void main() {
       return;
     }
     projected = projectGlobe(latLon.x, latLon.y, projectionRadius);
+    vGlobePosition = projected;
   } else {
     // All three corners are known at every vertex, so whatever is decided
     // here is decided alike for the whole triangle.

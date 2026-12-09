@@ -6,6 +6,7 @@ uniform vec3 fillColor;
 uniform float fillOpacity;
 uniform int projectionType;
 uniform float azimuthalClipRadius;
+uniform float projectionRadius;
 // choropleth: colormap selected by index, raw feature values normalized with
 // the grid materials' addOffset/scaleFactor convention
 uniform int useChoropleth;
@@ -15,12 +16,19 @@ uniform float scaleFactor;
 
 varying float vHidden;
 varying vec2 vProjectedXY;
+varying vec3 vGlobePosition;
 varying float vFeatureValue;
 varying float vSeamLon;
 
 void main() {
   // beyond the edge of the map, where the triangle's copy takes over
   if (vHidden > 0.5 || abs(vSeamLon) > 180.0) {
+    discard;
+  }
+
+  // the far side of the globe, as for lines: fills are not depth tested
+  if (projectionType == PROJ_GLOBE &&
+      dot(normalize(vGlobePosition), cameraPosition) < projectionRadius) {
     discard;
   }
 
