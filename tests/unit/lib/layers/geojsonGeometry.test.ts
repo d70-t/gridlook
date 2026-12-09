@@ -6,6 +6,7 @@ import {
   featureLines,
   featurePoints,
   featurePolygons,
+  geojsonGeometryKinds,
   geojsonToLines,
 } from "@/lib/layers/geojsonGeometry.ts";
 import { geojson2gpuPointGeometry } from "@/lib/layers/geojsonPoints.ts";
@@ -119,6 +120,11 @@ it.each(GEOMETRIES)(
       type: "FeatureCollection",
       features: [item],
     };
+    expect(geojsonGeometryKinds(collection)).toEqual({
+      polygons: polygons > 0,
+      lines: lines > 0,
+      points: points > 0,
+    });
     const count = (geometry: {
       getAttribute(name: string): { count: number };
     }) => geometry.getAttribute("position").count;

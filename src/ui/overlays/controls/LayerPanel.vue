@@ -29,6 +29,7 @@ import {
   scanFeatureProperty,
   type TChoroplethRange,
 } from "@/lib/layers/geojsonChoropleth.ts";
+import { geojsonGeometryKinds } from "@/lib/layers/geojsonGeometry.ts";
 import { getGeoJsonLayerData } from "@/lib/layers/geojsonLayerData.ts";
 import {
   GEOJSON_LAYER_UPLOAD_ACCEPT,
@@ -474,6 +475,30 @@ function loadGeoJsonUrl() {
 
 function getGeoJsonStyle(layer: TLayerEntry): TGeoJsonLayerStyle {
   return layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
+}
+
+// What each loaded GeoJSON layer has to draw, so the panel offers only the
+// controls that apply. Rescanned only when a layer's data arrives.
+const geoJsonGeometryKindsById = computed(() => {
+  const kinds = new Map<string, ReturnType<typeof geojsonGeometryKinds>>();
+  for (const layer of store.layerStack) {
+    // geojsonNumericProperties is set once the data is there
+    const data = layer.geojsonNumericProperties
+      ? getGeoJsonLayerData(layer.id)
+      : undefined;
+    if (data) {
+      kinds.set(layer.id, geojsonGeometryKinds(data));
+    }
+  }
+  return kinds;
+});
+
+// While the data is not there yet, every control is offered.
+function hasGeoJsonGeometry(
+  layer: TLayerEntry,
+  kind: keyof ReturnType<typeof geojsonGeometryKinds>
+) {
+  return geoJsonGeometryKindsById.value.get(layer.id)?.[kind] ?? true;
 }
 
 function setGeoJsonStyle(
@@ -1069,7 +1094,12 @@ function getLayerName(layer: TLayerEntry) {
               </span>
             </label>
             <template v-if="layer.kind === LAYER_KINDS.GEOJSON">
-              <label>
+              <label
+                v-if="
+                  hasGeoJsonGeometry(layer, 'polygons') ||
+                  hasGeoJsonGeometry(layer, 'points')
+                "
+              >
                 <span>Fill</span>
                 <input
                   class="geojson-control-wide"
@@ -1080,7 +1110,12 @@ function getLayerName(layer: TLayerEntry) {
                   @input="setGeoJsonStyle(layer, 'fillColor', $event)"
                 />
               </label>
-              <label>
+              <label
+                v-if="
+                  hasGeoJsonGeometry(layer, 'lines') ||
+                  hasGeoJsonGeometry(layer, 'polygons')
+                "
+              >
                 <span>Lines</span>
                 <input
                   class="geojson-control-wide"
@@ -1091,7 +1126,7 @@ function getLayerName(layer: TLayerEntry) {
                   @input="setGeoJsonStyle(layer, 'strokeColor', $event)"
                 />
               </label>
-              <label>
+              <label v-if="hasGeoJsonGeometry(layer, 'points')">
                 <span>Point size</span>
                 <input
                   class="layer-opacity"

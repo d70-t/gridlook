@@ -71,6 +71,17 @@ export function featurePoints(feature: Feature): Position[] {
   });
 }
 
+/** Whether a collection has any polygons, lines or points to draw. */
+export function geojsonGeometryKinds(geojson: FeatureCollection) {
+  const kinds = { polygons: false, lines: false, points: false };
+  for (const feature of geojson.features) {
+    kinds.polygons ||= featurePolygons(feature).length > 0;
+    kinds.lines ||= featureLines(feature).length > 0;
+    kinds.points ||= featurePoints(feature).length > 0;
+  }
+  return kinds;
+}
+
 /**
  * Everything that is stroked, as input for the GPU line builder: per feature
  * its line strings and the rings of its polygons.
