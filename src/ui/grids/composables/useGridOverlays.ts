@@ -100,14 +100,10 @@ const GRATICULE_GEOJSON_PATHS: Record<TGraticuleSpacing, string> = {
   [GRATICULE_SPACINGS.THIRTY_DEGREES]: "static/ne_50m_graticules_30.geojson",
 };
 
-// GeoJSON layers float just above the globe: fills, then lines, then points.
-const GEOJSON_RADII = {
-  FILL: 1.001,
-  LINE: 1.002,
-  POINT: 1.003,
-} as const;
-
-type TGeoJsonRadius = (typeof GEOJSON_RADII)[keyof typeof GEOJSON_RADII];
+// GeoJSON layers lie on the globe surface, like the coastlines, so they do
+// not shift against them or each other as the globe turns. None of their
+// parts is depth tested: the shaders hide the far side, renderOrder stacks.
+const GEOJSON_PROJECTION = { radius: 1, zOffset: 0 } as const;
 
 type TGeoJsonLayerObject = THREE.Mesh | THREE.LineSegments | THREE.Points;
 
@@ -538,10 +534,6 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     }
   }
 
-  function getGeoJsonProjectionOptions(radius: TGeoJsonRadius) {
-    return { radius: projectionHelper.value.isFlat ? 1 : radius, zOffset: 0 };
-  }
-
   function getGeoJsonStyle(entry: TLayerEntry) {
     return entry.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
   }
@@ -550,23 +542,29 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
   // collection does not have are left out.
   function createGeoJsonLayerGroup(data: FeatureCollection) {
     const helper = projectionHelper.value;
-    const fill = getGeoJsonProjectionOptions(GEOJSON_RADII.FILL);
-    const line = getGeoJsonProjectionOptions(GEOJSON_RADII.LINE);
-    const point = getGeoJsonProjectionOptions(GEOJSON_RADII.POINT);
+    const projection = GEOJSON_PROJECTION;
     const pointMaterial = makeGpuProjectedPointMaterial();
     pointMaterial.uniforms.useFixedColor = { value: true };
     pointMaterial.uniforms.fixedColor = { value: new THREE.Color() };
     const objects: TGeoJsonLayerObject[] = [
       new THREE.Mesh(
-        geojson2gpuPolygonFillGeometry(data, helper, fill),
-        makeGpuProjectedPolygonMaterial({ color: 0, opacity: 1, ...fill })
+        geojson2gpuPolygonFillGeometry(data, helper, projection),
+        makeGpuProjectedPolygonMaterial({
+          color: 0,
+          opacity: 1,
+          ...projection,
+        })
       ),
       new THREE.LineSegments(
-        geojson2gpuLineSegmentsGeometry(geojsonToLines(data), helper, line),
-        makeGpuProjectedLineMaterial({ color: 0, ...line })
+        geojson2gpuLineSegmentsGeometry(
+          geojsonToLines(data),
+          helper,
+          projection
+        ),
+        makeGpuProjectedLineMaterial({ color: 0, ...projection })
       ),
       new THREE.Points(
-        geojson2gpuPointGeometry(data, helper, point.radius),
+        geojson2gpuPointGeometry(data, helper, projection.radius),
         pointMaterial
       ),
     ];
@@ -661,25 +659,13 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     for (const child of group.children as TGeoJsonLayerObject[]) {
       const material = child.material as THREE.ShaderMaterial;
       if (child instanceof THREE.LineSegments) {
-        updateGpuProjectedLineMaterial(
-          material,
-          helper,
-          getGeoJsonProjectionOptions(GEOJSON_RADII.LINE)
-        );
+        updateGpuProjectedLineMaterial(material, helper, GEOJSON_PROJECTION);
       } else if (child instanceof THREE.Points) {
-        updateProjectionUniforms(
-          material,
-          helper,
-          getGeoJsonProjectionOptions(GEOJSON_RADII.POINT).radius
-        );
-        // like the fills: the globe hides its far side, a flat map has none
-        material.depthTest = !helper.isFlat;
+        updateProjectionUniforms(material, helper, GEOJSON_PROJECTION.radius);
+        // on the surface, like the fills and lines; the shader hides the far side
+        material.depthTest = false;
       } else {
-        updateGpuProjectedPolygonMaterial(
-          material,
-          helper,
-          getGeoJsonProjectionOptions(GEOJSON_RADII.FILL)
-        );
+        updateGpuProjectedPolygonMaterial(material, helper, GEOJSON_PROJECTION);
       }
     }
   }

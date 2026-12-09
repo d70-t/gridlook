@@ -54,6 +54,9 @@ export function makeGpuProjectedPolygonMaterial(
     },
     transparent: true,
     depthWrite: false,
+    // Fills lie on the globe surface like lines: the fragment shader hides the
+    // far side, renderOrder stacks them over the surface layers.
+    depthTest: false,
     // winding flips between globe and flat projections; fills are always thin
     side: THREE.DoubleSide,
     vertexShader: gpuProjectedPolygonVertexShader,
@@ -73,7 +76,6 @@ export function updateGpuProjectedPolygonMaterial(
   material.uniforms.centerLat.value = helper.center.lat;
   material.uniforms.projectionRadius.value = options.radius;
   material.uniforms.zOffset.value = options.zOffset;
-  material.depthTest = !helper.isFlat;
 }
 
 /**

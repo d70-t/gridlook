@@ -23,6 +23,13 @@ void main() {
     centerLat,
     projectionRadius
   );
+  // Behind the globe's horizon: hidden here, not only by the depth test, as
+  // GeoJSON points lie on the surface and are not depth tested.
+  if (projectionType == PROJ_GLOBE &&
+      dot(normalize(projected), cameraPosition) < projectionRadius) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec4 mvPosition = modelViewMatrix * vec4(projected, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
