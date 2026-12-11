@@ -20,8 +20,6 @@ stores, Icechunk repositories, Kerchunk reference files and NetCDF files.
 - [Supported grid types](grid-types.md) — grid families, automatic detection,
   and alternative renderers.
 - [URL parameters](url-parameters.md) — view settings stored in the URL.
-- [GeoJSON layers](geojson-layers.md) — polygons, lines and points from a file
-  or URL as a layer, styled and colored by their properties.
 - [JupyterLab / JupyterHub](../jupyter/README.md) — `pip install jupyter-gridlook`
   serves the viewer inside a Jupyter server, adds a **Gridlook** launcher card
   and an **Open with Gridlook** entry to the file browser's context menu (a
@@ -100,8 +98,7 @@ stores, Icechunk repositories, Kerchunk reference files and NetCDF files.
   layer stack, and download it.
 - Add GeoJSON from a file, by drag and drop, or from a URL: polygons, lines
   and points with their own colors, colored by a numeric property if
-  wanted, and with their properties shown on hover; see
-  [GeoJSON layers](geojson-layers.md).
+  wanted, and with their properties shown on hover.
 - Animate streamlines of a vector field, optionally on top of its magnitude;
   see the [controls guide](Controls.md#flow-streamlines).
 - Render 3D variables as volumes on HEALPix, regular, rotated regular, and

@@ -31,7 +31,7 @@ address bar.
 | `catalog`                                  | URL of the [catalog](catalogs.md) shown in the "Open dataset" dialog         |
 | `basemapcatalog`                           | URL of the basemap catalog                                                   |
 
-A [GeoJSON layer](geojson-layers.md#layers-in-the-url) loaded from a URL is a
+A GeoJSON layer loaded from a URL is a
 `geojson` entry of `layers`, which holds its address and style.
 
 Without `boundlow` and `boundhigh`, the colormap range starts from the
