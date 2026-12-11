@@ -22,6 +22,8 @@ Gridlook can follow **live datasets** (a Zarr store where only the current times
 
 A guide to the viewer keyboard, mouse, and touch interaction is available in [docs/Controls.md](docs/Controls.md).
 
+GeoJSON files and URLs can be added as layers: polygons, lines and points, colored by a property if wanted. A GeoJSON document may be at most 50 MB.
+
 ## Local Zarr and NetCDF Files
 
 Besides remote URLs, the "Open dataset" dialog lets you open a **local Zarr store** (select the whole dataset directory) or a **local NetCDF file** (`.nc`, `.nc4`, `.cdf`) directly from your file system. Local NetCDF files are read in-browser via WebAssembly; nothing is uploaded to a server.

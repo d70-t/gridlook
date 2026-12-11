@@ -1,4 +1,5 @@
 import { useDebounceFn } from "@vueuse/core";
+import type { FeatureCollection } from "geojson";
 import { storeToRefs } from "pinia";
 import * as THREE from "three";
 import { onScopeDispose, watch, type ComputedRef, type Ref } from "vue";
@@ -20,14 +21,37 @@ import {
 } from "@/lib/layers/equirectLayer.ts";
 import { geojson2gpuLineSegmentsGeometry } from "@/lib/layers/geojson.ts";
 import {
+  resolveChoroplethRange,
+  scanFeatureProperty,
+} from "@/lib/layers/geojsonChoropleth.ts";
+import { geojsonToLines } from "@/lib/layers/geojsonGeometry.ts";
+import {
+  getGeoJsonLayerData,
+  setGeoJsonLayerDrawFailure,
+} from "@/lib/layers/geojsonLayerData.ts";
+import { geojson2gpuPointGeometry } from "@/lib/layers/geojsonPoints.ts";
+import {
+  applyFeatureValues,
+  geojson2gpuPolygonFillGeometry,
+} from "@/lib/layers/geojsonPolygons.ts";
+import {
   makeGpuProjectedLineMaterial,
   updateGpuProjectedLineMaterial,
 } from "@/lib/layers/gpuProjectedLines.ts";
+import {
+  makeGpuProjectedPolygonMaterial,
+  updateGpuProjectedChoropleth,
+} from "@/lib/layers/gpuProjectedPolygons.ts";
 import { ResourceCache } from "@/lib/layers/ResourceCache.ts";
 import { getTexture } from "@/lib/layers/textureStore.ts";
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import {
+  makeGpuProjectedPointMaterial,
+  updateProjectionUniforms,
+} from "@/lib/shaders/gridShaders.ts";
+import {
   COASTLINE_RESOLUTIONS,
+  GEOJSON_LAYER_STYLE_DEFAULTS,
   GRATICULE_SPACINGS,
   LAYER_KINDS,
   LAYER_OPACITY,
@@ -73,6 +97,8 @@ const GRATICULE_GEOJSON_PATHS: Record<TGraticuleSpacing, string> = {
   [GRATICULE_SPACINGS.THIRTY_DEGREES]: "static/ne_50m_graticules_30.geojson",
 };
 
+type TGeoJsonLayerObject = THREE.Mesh | THREE.LineSegments | THREE.Points;
+
 // Basemap tiles follow the view while it moves, at most every MAX_WAIT ms,
 // and once more DELAY ms after the last frame.
 const BASEMAP_WINDOW_DELAY_MS = 50;
@@ -114,6 +140,7 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     string,
     { maskMode: TLandSeaMaskMode; layerTexture: TImageLayerTexture }
   >();
+  const geoJsonLayerGroups = new Map<string, THREE.Group>();
   let textureLayersUpdating = false;
   let textureLayersDirty = false;
   let textureLayersPendingForceRebuild = false;
@@ -341,6 +368,8 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
         );
       } else if (layer instanceof THREE.LineSegments) {
         applyLineStackPosition(layer, renderOrder);
+      } else if (layer instanceof THREE.Group) {
+        applyGeoJsonStackPosition(layer, renderOrder, entry.opacity);
       }
     }
   }
@@ -357,6 +386,9 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     }
     if (entry.kind === LAYER_KINDS.BASEMAP) {
       return basemapMesh;
+    }
+    if (entry.kind === LAYER_KINDS.GEOJSON) {
+      return geoJsonLayerGroups.get(entry.id);
     }
     return undefined;
   }
@@ -477,9 +509,228 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     redraw();
   }
 
+  // Lines draw just above the fills of their layer, points above both.
+  function applyGeoJsonStackPosition(
+    group: THREE.Group,
+    renderOrder: number,
+    opacity: number
+  ) {
+    for (const child of group.children) {
+      if (child instanceof THREE.LineSegments) {
+        applyLineStackPosition(child, renderOrder + 0.5);
+      } else if (child instanceof THREE.Points) {
+        applyLayerStackPosition(child, renderOrder + 0.75, opacity);
+      } else if (child instanceof THREE.Mesh) {
+        applyLayerStackPosition(child, renderOrder);
+      }
+    }
+  }
+
+  function getGeoJsonStyle(entry: TLayerEntry) {
+    return entry.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
+  }
+
+  // GeoJSON layers lie on the globe surface, like the coastlines, so they do
+  // not shift against them or each other as the globe turns. None of their
+  // parts is depth tested: the shaders hide the far side, renderOrder stacks.
+  function getGeoJsonProjectionOptions() {
+    return getLineProjectionOptions(coastStyle);
+  }
+
+  // Fill mesh, line segments and points of one layer; kinds of geometry the
+  // collection does not have are left out.
+  function createGeoJsonLayerGroup(data: FeatureCollection) {
+    const helper = projectionHelper.value;
+    const projection = getGeoJsonProjectionOptions();
+    const pointMaterial = makeGpuProjectedPointMaterial();
+    pointMaterial.uniforms.useFixedColor = { value: true };
+    pointMaterial.uniforms.fixedColor = { value: new THREE.Color() };
+    const objects: TGeoJsonLayerObject[] = [
+      new THREE.Mesh(
+        geojson2gpuPolygonFillGeometry(data, helper, projection),
+        makeGpuProjectedPolygonMaterial({
+          color: 0,
+          opacity: 1,
+          ...projection,
+        })
+      ),
+      new THREE.LineSegments(
+        geojson2gpuLineSegmentsGeometry(
+          geojsonToLines(data),
+          helper,
+          projection
+        ),
+        makeGpuProjectedLineMaterial({ color: 0, ...projection })
+      ),
+      new THREE.Points(
+        geojson2gpuPointGeometry(data, helper, projection.radius),
+        pointMaterial
+      ),
+    ];
+    const group = new THREE.Group();
+    // the collection the group was built from
+    group.userData.data = data;
+    for (const object of objects) {
+      object.frustumCulled = false;
+      if (object.geometry.getAttribute("position").count > 0) {
+        group.add(object);
+      } else {
+        disposeGeoJsonLayerObject(object);
+      }
+    }
+    return group;
+  }
+
+  function disposeGeoJsonLayerObject(object: THREE.Object3D) {
+    const { geometry, material } = object as TGeoJsonLayerObject;
+    geometry.dispose();
+    (material as THREE.ShaderMaterial).dispose();
+  }
+
+  // Style changes only touch uniforms; the geometry is never rebuilt. The
+  // layer opacity applies to fills and points, lines stay opaque.
+  function applyGeoJsonLayerStyle(
+    group: THREE.Group,
+    entry: TLayerEntry,
+    data: FeatureCollection
+  ) {
+    const style = getGeoJsonStyle(entry);
+    for (const child of group.children as TGeoJsonLayerObject[]) {
+      const { uniforms } = child.material as THREE.ShaderMaterial;
+      if (child instanceof THREE.LineSegments) {
+        (uniforms.lineColor.value as THREE.Color).set(style.strokeColor);
+      } else if (child instanceof THREE.Points) {
+        const size = style.pointSize * (getRenderer()?.getPixelRatio() ?? 1);
+        (uniforms.fixedColor.value as THREE.Color).set(style.fillColor);
+        uniforms.basePointSize.value = size;
+        uniforms.maxPointSize.value = size;
+        applyGeoJsonChoropleth(child, entry, data);
+      } else {
+        (uniforms.fillColor.value as THREE.Color).set(style.fillColor);
+        uniforms.fillOpacity.value = entry.opacity;
+        applyGeoJsonChoropleth(child, entry, data);
+      }
+    }
+  }
+
+  // The per-feature values ride a vertex attribute, refilled only when the
+  // property changes; colormap and range are uniforms.
+  function applyGeoJsonChoropleth(
+    object: THREE.Mesh | THREE.Points,
+    entry: TLayerEntry,
+    data: FeatureCollection
+  ) {
+    const style = getGeoJsonStyle(entry);
+    const material = object.material as THREE.ShaderMaterial;
+    const scan = style.colorBy
+      ? scanFeatureProperty(data, style.colorBy)
+      : undefined;
+    const range = scan && resolveChoroplethRange(scan.autoRange, style);
+    const property = range ? style.colorBy : undefined;
+    if (object.userData.choroplethProperty !== property) {
+      // without a property every value is NaN, drawn in the fill colour
+      applyFeatureValues(
+        object.geometry,
+        scan && range ? scan.values : [],
+        object instanceof THREE.Points ? "data_value" : "featureValue"
+      );
+      object.userData.choroplethProperty = property;
+    }
+    updateGpuProjectedChoropleth(
+      material,
+      range ? { colormap: style.colormap, ...range } : undefined
+    );
+  }
+
+  function updateGeoJsonGroupProjection(group: THREE.Group) {
+    const helper = projectionHelper.value;
+    const projection = getGeoJsonProjectionOptions();
+    for (const child of group.children as TGeoJsonLayerObject[]) {
+      const material = child.material as THREE.ShaderMaterial;
+      if (child instanceof THREE.Points) {
+        updateProjectionUniforms(material, helper, projection.radius);
+        // on the surface, like the fills and lines; the shader hides the far side
+        material.depthTest = false;
+      } else {
+        // lines and fills share their projection uniforms
+        updateGpuProjectedLineMaterial(material, helper, projection);
+      }
+    }
+  }
+
+  function removeGeoJsonLayerGroup(id: string) {
+    const group = geoJsonLayerGroups.get(id);
+    if (!group) {
+      return;
+    }
+    getScene()?.remove(group);
+    group.children.forEach(disposeGeoJsonLayerObject);
+    geoJsonLayerGroups.delete(id);
+  }
+
+  // The group of a layer, built once the layer is shown and has its data.
+  function getGeoJsonLayerGroup(entry: TLayerEntry, data: FeatureCollection) {
+    let group = geoJsonLayerGroups.get(entry.id);
+    if (group && group.userData.data !== data) {
+      removeGeoJsonLayerGroup(entry.id);
+      group = undefined;
+    }
+    if (!group && entry.visible) {
+      try {
+        group = createGeoJsonLayerGroup(data);
+      } catch (error) {
+        // more triangles than a layer may have
+        logError(error, `Couldn't draw the GeoJSON layer "${entry.name}"`);
+        const message = error instanceof Error ? error.message : String(error);
+        setGeoJsonLayerDrawFailure(entry.id, message);
+        store.setGeoJsonLayerError(entry.id, { message, canRetry: false });
+        return undefined;
+      }
+      group.name = `geoJsonLayer:${entry.id}`;
+      geoJsonLayerGroups.set(entry.id, group);
+      getScene()?.add(group);
+    }
+    return group;
+  }
+
+  /**
+   * Sync the GeoJSON layer groups with the store's layer stack. The geometry
+   * is projected on the GPU from lat/lon attributes, so a projection change
+   * only updates uniforms.
+   */
+  function updateGeoJsonLayers() {
+    if (!getScene()) {
+      return;
+    }
+    const entries = store.layerStack.filter(
+      (entry) => entry.kind === LAYER_KINDS.GEOJSON
+    );
+    for (const id of [...geoJsonLayerGroups.keys()]) {
+      if (!entries.some((entry) => entry.id === id)) {
+        removeGeoJsonLayerGroup(id);
+      }
+    }
+    for (const entry of entries) {
+      // a layer from a URL has no data until it is downloaded
+      const data = getGeoJsonLayerData(entry.id);
+      const group = data && getGeoJsonLayerGroup(entry, data);
+      if (!data || !group) {
+        continue;
+      }
+      group.visible = entry.visible;
+      applyGeoJsonLayerStyle(group, entry, data);
+      updateGeoJsonGroupProjection(group);
+    }
+    applyLayerOrders();
+    redraw();
+  }
+
   function updateLayerProjectionUniforms() {
     for (const mesh of textureLayerMeshes.values()) {
       updateEquirectLayerProjection(mesh, projectionHelper.value);
+    }
+    for (const group of geoJsonLayerGroups.values()) {
+      updateGeoJsonGroupProjection(group);
     }
     updateEquirectLayerProjection(basemapMesh, projectionHelper.value);
     redraw();
@@ -592,6 +843,11 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     removeBasemapMesh();
     basemap?.dispose();
     basemap = undefined;
+    // the scene's teardown detaches without disposing, and the fills are the
+    // largest geometry built here
+    for (const id of [...geoJsonLayerGroups.keys()]) {
+      removeGeoJsonLayerGroup(id);
+    }
   });
 
   async function updateOverlayProjectionUniforms(forceRebuild = false) {
@@ -608,6 +864,7 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     updateCoastlines,
     updateGraticules,
     updateTextureLayers,
+    updateGeoJsonLayers,
     updateLayerProjectionUniforms,
     updateOverlayProjectionUniforms,
     updateBasemap,

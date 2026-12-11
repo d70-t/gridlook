@@ -18,6 +18,7 @@ import {
   LAND_SEA_MASK_MODES,
   type TLandSeaMaskMode,
 } from "@/lib/layers/equirectLayer.ts";
+import { deleteGeoJsonLayerData } from "@/lib/layers/geojsonLayerData.ts";
 import type { TDistanceScale } from "@/lib/projection/distanceScale.ts";
 import {
   PROJECTION_TYPES,
@@ -57,6 +58,14 @@ export type THoveredGridPoint = {
   screenY: number;
 };
 
+export type THoveredGeoJsonFeature = {
+  layerId: string;
+  layerName: string;
+  properties: Record<string, unknown>;
+  screenX: number;
+  screenY: number;
+};
+
 export const LAYER_KINDS = {
   COASTLINES: "coastlines",
   GRATICULES: "graticules",
@@ -65,6 +74,7 @@ export const LAYER_KINDS = {
   VOLUME: "volume",
   RGB: "rgb",
   TEXTURE: "texture",
+  GEOJSON: "geojson",
   // "Maps and Masks"; it replaced the land/sea mask, hence its URL name.
   BASEMAP: "mask",
 } as const;
@@ -103,6 +113,45 @@ export const LAYER_OPACITY = {
   STEP: 0.05,
 } as const;
 
+// default opacity of GeoJSON layers, so the layers below stay readable
+export const GEOJSON_LAYER_OPACITY = 0.35;
+
+// diameter of GeoJSON points, in pixels
+export const GEOJSON_POINT_SIZE = {
+  MIN: 1,
+  MAX: 32,
+  STEP: 1,
+  DEFAULT: 6,
+} as const;
+
+export type TGeoJsonLayerStyle = {
+  // polygons and points
+  fillColor: string;
+  // lines and polygon outlines
+  strokeColor: string;
+  pointSize: number;
+  // choropleth: when colorBy names a numeric feature property, polygons and
+  // points take their colour from it through the colormap; rangeLow and
+  // rangeHigh override the data range per side (undefined = from the data)
+  colorBy?: string;
+  colormap: TColorMap;
+  rangeLow?: number;
+  rangeHigh?: number;
+};
+
+export type TGeoJsonLayerError = {
+  message: string;
+  // a download may succeed the next time; data that cannot be drawn will not
+  canRetry: boolean;
+};
+
+export const GEOJSON_LAYER_STYLE_DEFAULTS: TGeoJsonLayerStyle = {
+  fillColor: "#3388ff",
+  strokeColor: "#88ccff",
+  pointSize: GEOJSON_POINT_SIZE.DEFAULT,
+  colormap: "viridis",
+};
+
 export const STREAMLINE_LOADING_STAGES = {
   DATA: "Loading vector data",
   FIELD: "Preparing vector field",
@@ -120,6 +169,17 @@ export type TLayerEntry = {
   opacity: number;
   // land/sea cutout applied to texture layers
   maskMode: TLandSeaMaskMode;
+  // GeoJSON layers only (their opacity applies to polygons and points)
+  geojsonStyle?: TGeoJsonLayerStyle;
+  // numeric feature properties offered for the choropleth; undefined while
+  // the layer's data is still loading
+  geojsonNumericProperties?: string[];
+  // why the layer could not be loaded or drawn. It then has no data and
+  // nothing is drawn, but it keeps its place in the stack and in the URL.
+  geojsonError?: TGeoJsonLayerError;
+  // where the layer was loaded from. Layers from a file have none and are
+  // not written to the URL.
+  geojsonSourceUrl?: string;
 };
 
 export type TVolumeSelection = {
@@ -150,7 +210,7 @@ export const BUILTIN_LAYER_NAMES = {
   [LAYER_KINDS.RGB]: "RGB composite",
   [LAYER_KINDS.BASEMAP]: "Maps and Masks",
 } as const satisfies Record<
-  Exclude<TLayerKind, typeof LAYER_KINDS.TEXTURE>,
+  Exclude<TLayerKind, typeof LAYER_KINDS.TEXTURE | typeof LAYER_KINDS.GEOJSON>,
   string
 >;
 
@@ -216,6 +276,32 @@ export function createBuiltinLayer(kind: TBuiltinLayerKind): TLayerEntry {
   };
 }
 
+export function createGeoJsonLayer(
+  id: string,
+  name: string,
+  options: Partial<
+    Pick<
+      TLayerEntry,
+      | "visible"
+      | "opacity"
+      | "geojsonStyle"
+      | "geojsonNumericProperties"
+      | "geojsonSourceUrl"
+    >
+  > = {}
+): TLayerEntry {
+  return {
+    id,
+    kind: LAYER_KINDS.GEOJSON,
+    name,
+    visible: true,
+    opacity: GEOJSON_LAYER_OPACITY,
+    maskMode: LAND_SEA_MASK_MODES.OFF,
+    ...options,
+    geojsonStyle: { ...GEOJSON_LAYER_STYLE_DEFAULTS, ...options.geojsonStyle },
+  };
+}
+
 function initialLayerStack(): TLayerEntry[] {
   return INITIAL_BUILTIN_LAYER_KINDS.map(createBuiltinLayer);
 }
@@ -266,6 +352,7 @@ export const useGlobeControlStore = defineStore("globeControl", {
       bearingRequest: undefined as { bearing: number } | undefined,
       hoverEnabled: false,
       hoveredGridPoint: undefined as THoveredGridPoint | undefined,
+      hoveredGeoJsonFeature: undefined as THoveredGeoJsonFeature | undefined,
       distanceScale: null as TDistanceScale | null,
       // ground metres one screen pixel covers below the camera, as rendered
       metersPerPixel: undefined as number | undefined,
@@ -520,12 +607,44 @@ export const useGlobeControlStore = defineStore("globeControl", {
         maskMode: LAND_SEA_MASK_MODES.OFF,
       });
     },
+    // The collection itself is kept in geojsonLayerData.ts under the id.
+    addGeoJsonLayer(layer: TLayerEntry) {
+      // insert at the top of the stack
+      this.layerStack.unshift(layer);
+    },
+    setGeoJsonLayerLoaded(id: string, numericProperties: string[]) {
+      const layer = this.layerStack.find((entry) => entry.id === id);
+      if (layer?.kind === LAYER_KINDS.GEOJSON) {
+        layer.geojsonNumericProperties = numericProperties;
+        layer.geojsonError = undefined;
+      }
+    },
+    /** Without an error the layer counts as loading again. */
+    setGeoJsonLayerError(id: string, error: TGeoJsonLayerError | undefined) {
+      const layer = this.layerStack.find((entry) => entry.id === id);
+      if (layer?.kind === LAYER_KINDS.GEOJSON) {
+        layer.geojsonNumericProperties = undefined;
+        layer.geojsonError = error;
+      }
+    },
+    updateGeoJsonLayerStyle(id: string, patch: Partial<TGeoJsonLayerStyle>) {
+      const layer = this.layerStack.find((entry) => entry.id === id);
+      if (layer?.kind === LAYER_KINDS.GEOJSON) {
+        layer.geojsonStyle = {
+          ...GEOJSON_LAYER_STYLE_DEFAULTS,
+          ...layer.geojsonStyle,
+          ...patch,
+        };
+      }
+    },
     removeLayer(id: string) {
       this.layerStack = this.layerStack.filter((layer) => layer.id !== id);
+      deleteGeoJsonLayerData(id);
     },
     restoreBuiltinLayer(kind: TLayerKind) {
       if (
         kind === LAYER_KINDS.TEXTURE ||
+        kind === LAYER_KINDS.GEOJSON ||
         this.layerStack.some((layer) => layer.kind === kind)
       ) {
         return;
@@ -761,6 +880,9 @@ export const useGlobeControlStore = defineStore("globeControl", {
     },
     clearHoveredGridPoint() {
       this.hoveredGridPoint = undefined;
+    },
+    setHoveredGeoJsonFeature(feature: THoveredGeoJsonFeature | undefined) {
+      this.hoveredGeoJsonFeature = feature;
     },
     resetExcept(keysToKeep: (keyof typeof this.$state)[] = []) {
       const state = this as Record<keyof typeof this.$state, unknown>;

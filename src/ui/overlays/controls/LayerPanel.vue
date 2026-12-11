@@ -25,6 +25,17 @@ import {
 } from "@/lib/data/vectorField.ts";
 import { LAND_SEA_MASK_MODES } from "@/lib/layers/equirectLayer.ts";
 import {
+  parseChoroplethBound,
+  scanFeatureProperty,
+  type TChoroplethRange,
+} from "@/lib/layers/geojsonChoropleth.ts";
+import { geojsonGeometryKinds } from "@/lib/layers/geojsonGeometry.ts";
+import { getGeoJsonLayerData } from "@/lib/layers/geojsonLayerData.ts";
+import {
+  GEOJSON_LAYER_UPLOAD_ACCEPT,
+  isSupportedGeoJsonLayerFile,
+} from "@/lib/layers/geojsonLayerFormats.ts";
+import {
   isSupportedTextureLayerFile,
   TEXTURE_LAYER_UPLOAD_ACCEPT,
 } from "@/lib/layers/textureLayerFormats.ts";
@@ -33,22 +44,31 @@ import {
   getTexture,
   saveTexture,
 } from "@/lib/layers/textureStore.ts";
+import {
+  availableColormaps,
+  type TColorMap,
+} from "@/lib/shaders/colormapShaders.ts";
 import type { TModelInfo } from "@/lib/types/GlobeTypes.ts";
 import { getVolumeUnavailableReason } from "@/lib/volume/volumeVariables.ts";
 import {
   BUILTIN_LAYER_NAMES,
   COASTLINE_RESOLUTIONS,
+  GEOJSON_LAYER_STYLE_DEFAULTS,
+  GEOJSON_POINT_SIZE,
   GRATICULE_SPACINGS,
   LAYER_KINDS,
   LAYER_OPACITY,
   useGlobeControlStore,
+  type TGeoJsonLayerStyle,
   type TLayerEntry,
   type TLayerKind,
 } from "@/store/store.ts";
+import { useGeoJsonLayers } from "@/ui/common/useGeoJsonLayers.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import RgbControls from "@/ui/overlays/controls/RgbControls.vue";
 import VolumeControls from "@/ui/overlays/controls/VolumeControls.vue";
 import { BasemapTileType, fetchBasemapCatalog } from "@/utils/basemap.ts";
+import { formatValue } from "@/utils/formatValue.ts";
 
 const props = defineProps<{
   modelInfo?: TModelInfo;
@@ -81,6 +101,11 @@ const {
   varinfo,
 } = storeToRefs(store);
 const { logError } = useLog();
+const { addGeoJsonLayerFromFile, addGeoJsonLayerFromUrl, retryGeoJsonLayer } =
+  useGeoJsonLayers();
+
+const LAYER_UPLOAD_ACCEPT = `${TEXTURE_LAYER_UPLOAD_ACCEPT},${GEOJSON_LAYER_UPLOAD_ACCEPT}`;
+const COLORMAP_NAMES = Object.keys(availableColormaps) as TColorMap[];
 
 const streamlineLoadingLabel = computed(() =>
   streamlineProgress.value === undefined
@@ -89,6 +114,11 @@ const streamlineLoadingLabel = computed(() =>
 );
 
 const fileInput = ref<HTMLInputElement>();
+const geoJsonUrl = ref("");
+// a GeoJSON layer still waiting for its URL, shown on top of the stack where
+// the layer will appear
+const geoJsonUrlFormOpen = ref(false);
+const geoJsonUrlInput = ref<HTMLInputElement>();
 const draggedId = ref<string | undefined>(undefined);
 const dropTargetIndex = ref<number | undefined>(undefined);
 const expandedLayerId = ref<string | undefined>(undefined);
@@ -109,6 +139,7 @@ const ADD_LAYER_ACTIONS = {
   RGB: LAYER_KINDS.RGB,
   BASEMAP: LAYER_KINDS.BASEMAP,
   UPLOAD: "upload",
+  GEOJSON_URL: "geojson-url",
   VARIABLE_IMAGE: "variable-image",
 } as const;
 
@@ -354,6 +385,7 @@ const LAYER_ICONS: Record<TLayerKind, string> = {
   [LAYER_KINDS.VOLUME]: "fa-cloud",
   [LAYER_KINDS.RGB]: "fa-palette",
   [LAYER_KINDS.TEXTURE]: "fa-image",
+  [LAYER_KINDS.GEOJSON]: "fa-draw-polygon",
   [LAYER_KINDS.BASEMAP]: "fa-mask",
 };
 
@@ -386,6 +418,9 @@ const LAYER_PROPERTIES: Record<TLayerKind, TLayerProperties> = {
   [LAYER_KINDS.BASEMAP]: {
     buttons: [LAYER_BUTTONS.OPACITY, LAYER_BUTTONS.REMOVE],
   },
+  [LAYER_KINDS.GEOJSON]: {
+    buttons: [LAYER_BUTTONS.OPACITY, LAYER_BUTTONS.REMOVE],
+  },
 };
 
 onMounted(async () => {
@@ -414,6 +449,10 @@ async function onFileSelected(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
+  if (file && isSupportedGeoJsonLayerFile(file)) {
+    await addGeoJsonLayerFromFile(file);
+    return;
+  }
   if (!file || !isSupportedTextureLayerFile(file)) {
     return;
   }
@@ -425,9 +464,102 @@ async function onFileSelected(event: Event) {
   }
 }
 
+function loadGeoJsonUrl() {
+  const url = geoJsonUrl.value.trim();
+  if (!url) {
+    return;
+  }
+  if (!addGeoJsonLayerFromUrl(url)) {
+    logError("This URL already is a layer.", "GeoJSON layer");
+    return;
+  }
+  closeGeoJsonUrlForm();
+}
+
+function closeGeoJsonUrlForm() {
+  geoJsonUrl.value = "";
+  geoJsonUrlFormOpen.value = false;
+}
+
+function getGeoJsonStyle(layer: TLayerEntry): TGeoJsonLayerStyle {
+  return layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
+}
+
+// What each loaded GeoJSON layer has to draw, so the panel offers only the
+// controls that apply. Rescanned only when a layer's data arrives.
+const geoJsonGeometryKindsById = computed(() => {
+  const kinds = new Map<string, ReturnType<typeof geojsonGeometryKinds>>();
+  for (const layer of store.layerStack) {
+    // geojsonNumericProperties is set once the data is there
+    const data = layer.geojsonNumericProperties
+      ? getGeoJsonLayerData(layer.id)
+      : undefined;
+    if (data) {
+      kinds.set(layer.id, geojsonGeometryKinds(data));
+    }
+  }
+  return kinds;
+});
+
+// While the data is not there yet, every control is offered.
+function hasGeoJsonGeometry(
+  layer: TLayerEntry,
+  kind: keyof ReturnType<typeof geojsonGeometryKinds>
+) {
+  return geoJsonGeometryKindsById.value.get(layer.id)?.[kind] ?? true;
+}
+
+function setGeoJsonStyle(
+  layer: TLayerEntry,
+  key: keyof Pick<TGeoJsonLayerStyle, "fillColor" | "strokeColor" | "colormap">,
+  event: Event
+) {
+  store.updateGeoJsonLayerStyle(layer.id, {
+    [key]: (event.target as HTMLInputElement | HTMLSelectElement).value,
+  });
+}
+
+function setGeoJsonColorBy(layer: TLayerEntry, event: Event) {
+  // manual range bounds belong to the previous property
+  store.updateGeoJsonLayerStyle(layer.id, {
+    colorBy: (event.target as HTMLSelectElement).value || undefined,
+    rangeLow: undefined,
+    rangeHigh: undefined,
+  });
+}
+
+function setGeoJsonRangeBound(
+  layer: TLayerEntry,
+  key: keyof Pick<TGeoJsonLayerStyle, "rangeLow" | "rangeHigh">,
+  event: Event
+) {
+  store.updateGeoJsonLayerStyle(layer.id, {
+    [key]: parseChoroplethBound((event.target as HTMLInputElement).value),
+  });
+}
+
+// the data range a bound left empty falls back to
+function geoJsonRangePlaceholder(
+  layer: TLayerEntry,
+  side: keyof TChoroplethRange
+) {
+  const property = getGeoJsonStyle(layer).colorBy;
+  const data = getGeoJsonLayerData(layer.id);
+  const autoRange =
+    property && data
+      ? scanFeatureProperty(data, property).autoRange
+      : undefined;
+  return autoRange ? formatValue(autoRange[side]) : "auto";
+}
+
 async function removeLayer(layer: TLayerEntry) {
   expandedLayerId.value = undefined;
-  if (layer.kind !== LAYER_KINDS.TEXTURE && isLayerVisible(layer)) {
+  // texture and GeoJSON layers keep their visibility on the entry itself
+  if (
+    layer.kind !== LAYER_KINDS.TEXTURE &&
+    layer.kind !== LAYER_KINDS.GEOJSON &&
+    isLayerVisible(layer)
+  ) {
     toggleLayer(layer);
   }
   store.removeLayer(layer.id);
@@ -618,8 +750,13 @@ const addLayerOptions = computed<TAddLayerOption[]>(() => {
   options.push(
     {
       value: ADD_LAYER_ACTIONS.UPLOAD,
-      label: "Upload image layer",
+      label: "Upload image or GeoJSON layer",
       icon: "fa-upload",
+    },
+    {
+      value: ADD_LAYER_ACTIONS.GEOJSON_URL,
+      label: "GeoJSON layer from URL",
+      icon: "fa-link",
     },
     {
       value: ADD_LAYER_ACTIONS.VARIABLE_IMAGE,
@@ -658,6 +795,9 @@ function addLayer(action: TAddLayerAction) {
     store.setBasemapLayerEnabled(true);
   } else if (action === ADD_LAYER_ACTIONS.UPLOAD) {
     fileInput.value?.click();
+  } else if (action === ADD_LAYER_ACTIONS.GEOJSON_URL) {
+    geoJsonUrlFormOpen.value = true;
+    void nextTick(() => geoJsonUrlInput.value?.focus());
   } else if (
     action === ADD_LAYER_ACTIONS.VARIABLE_IMAGE &&
     !store.gridExportLoading &&
@@ -728,6 +868,47 @@ function getLayerName(layer: TLayerEntry) {
 <template>
   <div class="column">
     <ul class="layer-stack mb-2">
+      <li v-if="geoJsonUrlFormOpen" class="layer-entry">
+        <span class="icon is-small">
+          <i class="fa-solid" :class="LAYER_ICONS[LAYER_KINDS.GEOJSON]"></i>
+        </span>
+        <span class="layer-name is-size-7">GeoJSON layer from URL</span>
+        <div class="layer-actions">
+          <button
+            class="button is-small is-light"
+            type="button"
+            title="Cancel"
+            aria-label="Cancel loading a GeoJSON layer"
+            @click="closeGeoJsonUrlForm"
+          >
+            <span class="icon is-small"><i class="fa-solid fa-xmark"></i></span>
+          </button>
+        </div>
+        <form
+          class="geojson-url-form field has-addons mb-0"
+          @submit.prevent="loadGeoJsonUrl"
+        >
+          <div class="control is-expanded">
+            <input
+              ref="geoJsonUrlInput"
+              v-model="geoJsonUrl"
+              class="input is-small"
+              type="url"
+              placeholder="https://…/regions.geojson"
+              aria-label="GeoJSON layer URL"
+            />
+          </div>
+          <div class="control">
+            <button
+              class="button is-small is-info"
+              type="submit"
+              :disabled="!geoJsonUrl.trim()"
+            >
+              Load
+            </button>
+          </div>
+        </form>
+      </li>
       <li
         v-for="layer in displayedLayerStack"
         :key="layer.id"
@@ -740,7 +921,10 @@ function getLayerName(layer: TLayerEntry) {
         :data-layer-index="getLayerStackIndex(layer)"
         :aria-busy="
           (layer.kind === LAYER_KINDS.STREAMLINES && streamlineLoading) ||
-          (layer.kind === LAYER_KINDS.RGB && rgbLoading)
+          (layer.kind === LAYER_KINDS.RGB && rgbLoading) ||
+          (layer.kind === LAYER_KINDS.GEOJSON &&
+            !layer.geojsonNumericProperties &&
+            !layer.geojsonError)
         "
         @dragstart="onDragStart($event, layer)"
         @dragover="onDragOver($event, getLayerStackIndex(layer))"
@@ -771,6 +955,30 @@ function getLayerName(layer: TLayerEntry) {
               v-if="layer.kind === LAYER_KINDS.RGB && rgbLoading"
               class="layer-progress ml-1"
               title="Loading RGB channels"
+            >
+              <span class="icon is-small" aria-hidden="true">
+                <span class="loader"></span>
+              </span>
+            </span>
+            <span
+              v-if="layer.geojsonError"
+              class="icon is-small has-text-danger ml-1"
+              role="img"
+              :title="`Failed: ${layer.geojsonError.message}`"
+              :aria-label="`Failed: ${layer.geojsonError.message}`"
+            >
+              <i
+                class="fa-solid fa-triangle-exclamation"
+                aria-hidden="true"
+              ></i>
+            </span>
+            <span
+              v-else-if="
+                layer.kind === LAYER_KINDS.GEOJSON &&
+                !layer.geojsonNumericProperties
+              "
+              class="layer-progress ml-1"
+              title="Loading GeoJSON"
             >
               <span class="icon is-small" aria-hidden="true">
                 <span class="loader"></span>
@@ -892,31 +1100,171 @@ function getLayerName(layer: TLayerEntry) {
           </button>
         </div>
         <div v-if="expandedLayerId === layer.id" class="layer-details">
-          <label
-            v-if="
-              LAYER_PROPERTIES[layer.kind].buttons.includes(
-                LAYER_BUTTONS.OPACITY
-              )
-            "
-            class="layer-opacity-control"
+          <div v-if="layer.geojsonError" class="mb-2">
+            <p class="help is-danger" role="status">
+              This layer could not be shown: {{ layer.geojsonError.message }}
+            </p>
+            <button
+              v-if="layer.geojsonError.canRetry"
+              class="button is-small mt-1"
+              type="button"
+              @click="retryGeoJsonLayer(layer)"
+            >
+              Retry
+            </button>
+          </div>
+          <div
+            :class="{
+              'geojson-controls mb-2': layer.kind === LAYER_KINDS.GEOJSON,
+            }"
           >
-            <span class="layer-opacity-header">
-              <span>Opacity</span>
-              <input
-                class="layer-opacity"
-                type="range"
-                :min="LAYER_OPACITY.MIN"
-                :max="LAYER_OPACITY.MAX"
-                :step="LAYER_OPACITY.STEP"
-                :value="getLayerOpacity(layer)"
-                :aria-label="`${layer.name} opacity`"
-                @input="setLayerOpacity(layer, $event)"
-              />
-              <span class="tag layer-opacity-value">
-                {{ formatLayerOpacity(layer) }}
+            <label
+              v-if="
+                LAYER_PROPERTIES[layer.kind].buttons.includes(
+                  LAYER_BUTTONS.OPACITY
+                )
+              "
+              class="layer-opacity-control"
+            >
+              <span class="layer-opacity-header">
+                <span>Opacity</span>
+                <input
+                  class="layer-opacity"
+                  type="range"
+                  :min="LAYER_OPACITY.MIN"
+                  :max="LAYER_OPACITY.MAX"
+                  :step="LAYER_OPACITY.STEP"
+                  :value="getLayerOpacity(layer)"
+                  :aria-label="`${layer.name} opacity`"
+                  @input="setLayerOpacity(layer, $event)"
+                />
+                <span class="tag layer-opacity-value">
+                  {{ formatLayerOpacity(layer) }}
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+            <template v-if="layer.kind === LAYER_KINDS.GEOJSON">
+              <label
+                v-if="
+                  hasGeoJsonGeometry(layer, 'polygons') ||
+                  hasGeoJsonGeometry(layer, 'points')
+                "
+              >
+                <span>Fill</span>
+                <input
+                  class="geojson-control-wide"
+                  type="color"
+                  :value="getGeoJsonStyle(layer).fillColor"
+                  :aria-label="`${layer.name} fill and point color`"
+                  title="Color of polygons and points"
+                  @input="setGeoJsonStyle(layer, 'fillColor', $event)"
+                />
+              </label>
+              <label
+                v-if="
+                  hasGeoJsonGeometry(layer, 'lines') ||
+                  hasGeoJsonGeometry(layer, 'polygons')
+                "
+              >
+                <span>Lines</span>
+                <input
+                  class="geojson-control-wide"
+                  type="color"
+                  :value="getGeoJsonStyle(layer).strokeColor"
+                  :aria-label="`${layer.name} line and outline color`"
+                  title="Color of lines and polygon outlines"
+                  @input="setGeoJsonStyle(layer, 'strokeColor', $event)"
+                />
+              </label>
+              <label v-if="hasGeoJsonGeometry(layer, 'points')">
+                <span>Point size</span>
+                <input
+                  class="layer-opacity"
+                  type="range"
+                  :min="GEOJSON_POINT_SIZE.MIN"
+                  :max="GEOJSON_POINT_SIZE.MAX"
+                  :step="GEOJSON_POINT_SIZE.STEP"
+                  :value="getGeoJsonStyle(layer).pointSize"
+                  :aria-label="`${layer.name} point size in pixels`"
+                  @input="
+                    store.updateGeoJsonLayerStyle(layer.id, {
+                      pointSize: ($event.target as HTMLInputElement)
+                        .valueAsNumber,
+                    })
+                  "
+                />
+                <span class="tag layer-opacity-value">
+                  {{ getGeoJsonStyle(layer).pointSize }} px
+                </span>
+              </label>
+              <label v-if="layer.geojsonNumericProperties?.length">
+                <span>Color by</span>
+                <span class="select is-small is-fullwidth geojson-control-wide">
+                  <select
+                    :value="getGeoJsonStyle(layer).colorBy ?? ''"
+                    :aria-label="`${layer.name} property to color by`"
+                    @change="setGeoJsonColorBy(layer, $event)"
+                  >
+                    <option value="">None</option>
+                    <option
+                      v-for="property in layer.geojsonNumericProperties"
+                      :key="property"
+                      :value="property"
+                    >
+                      {{ property }}
+                    </option>
+                  </select>
+                </span>
+              </label>
+              <template v-if="getGeoJsonStyle(layer).colorBy">
+                <label>
+                  <span>Colormap</span>
+                  <span
+                    class="select is-small is-fullwidth geojson-control-wide"
+                  >
+                    <select
+                      :value="getGeoJsonStyle(layer).colormap"
+                      :aria-label="`${layer.name} colormap`"
+                      @change="setGeoJsonStyle(layer, 'colormap', $event)"
+                    >
+                      <option
+                        v-for="name in COLORMAP_NAMES"
+                        :key="name"
+                        :value="name"
+                      >
+                        {{ name }}
+                      </option>
+                    </select>
+                  </span>
+                </label>
+                <label>
+                  <span>Range</span>
+                  <span class="is-flex is-gap-0.5 geojson-control-wide">
+                    <input
+                      class="input is-small geojson-range-bound"
+                      type="number"
+                      step="any"
+                      :value="getGeoJsonStyle(layer).rangeLow ?? ''"
+                      :placeholder="geoJsonRangePlaceholder(layer, 'low')"
+                      :aria-label="`${layer.name} color range minimum`"
+                      title="Minimum (empty: from the data)"
+                      @change="setGeoJsonRangeBound(layer, 'rangeLow', $event)"
+                    />
+                    <input
+                      class="input is-small geojson-range-bound"
+                      type="number"
+                      step="any"
+                      :value="getGeoJsonStyle(layer).rangeHigh ?? ''"
+                      :placeholder="geoJsonRangePlaceholder(layer, 'high')"
+                      :aria-label="`${layer.name} color range maximum`"
+                      title="Maximum (empty: from the data)"
+                      @change="setGeoJsonRangeBound(layer, 'rangeHigh', $event)"
+                    />
+                  </span>
+                </label>
+              </template>
+            </template>
+          </div>
           <div v-if="layer.kind === LAYER_KINDS.BASEMAP" class="mt-2 is-size-7">
             <label class="checkbox mr-3">
               <input v-model="store.basemapOptions.water" type="checkbox" />
@@ -1139,7 +1487,7 @@ function getLayerName(layer: TLayerEntry) {
     </SelectRoot>
     <input
       ref="fileInput"
-      :accept="TEXTURE_LAYER_UPLOAD_ACCEPT"
+      :accept="LAYER_UPLOAD_ACCEPT"
       class="is-hidden"
       type="file"
       @change="onFileSelected"
@@ -1215,6 +1563,11 @@ function getLayerName(layer: TLayerEntry) {
 .layer-progress:hover .streamline-progress-tooltip,
 .layer-progress:focus-visible .streamline-progress-tooltip {
   visibility: visible;
+}
+
+.geojson-url-form {
+  flex-basis: 100%;
+  padding-left: 1.65rem;
 }
 
 .streamline-components {
@@ -1298,6 +1651,35 @@ function getLayerName(layer: TLayerEntry) {
   width: 100%;
 }
 
+// GeoJSON layers: label | control | value rows, opacity first
+.geojson-controls {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+
+  > label {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+
+  .layer-opacity-header {
+    display: contents;
+  }
+}
+
+.geojson-control-wide {
+  grid-column: span 2;
+}
+
+.geojson-range-bound {
+  min-width: 0;
+}
+
 .layer-opacity-header {
   display: flex;
   align-items: center;
@@ -1369,7 +1751,8 @@ function getLayerName(layer: TLayerEntry) {
 @media (max-width: 480px) {
   .volume-controls,
   .rgb-layer-controls,
-  .streamline-components {
+  .streamline-components,
+  .geojson-url-form {
     padding-left: 0;
   }
 }

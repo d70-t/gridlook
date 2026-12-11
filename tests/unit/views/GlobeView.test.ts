@@ -27,6 +27,12 @@ vi.mock("@/lib/data/sourceIndexing.ts", () => ({
 vi.mock("@/lib/layers/textureStore.ts", () => ({
   loadTextures: async () => [],
 }));
+vi.mock("@/lib/layers/geojsonLayerFormats.ts", async (original) => ({
+  ...(await original<typeof import("@/lib/layers/geojsonLayerFormats.ts")>()),
+  loadGeoJsonLayerFromUrl: async () => ({
+    data: { type: "FeatureCollection", features: [] },
+  }),
+}));
 
 const location = {
   href: "https://example.test/",
@@ -55,6 +61,7 @@ const { createPinia, setActivePinia } = await import("pinia");
 const { GRID_TYPES } = await import("@/lib/data/gridTypeDetector.ts");
 const { useUrlParameterStore } = await import("@/store/paramStore.ts");
 const { useGlobeControlStore } = await import("@/store/store.ts");
+const { createGeoJsonLayer } = await import("@/store/store.ts");
 const { default: GlobeView } = await import("@/views/GlobeView.vue");
 
 type TBindings = {
@@ -223,4 +230,37 @@ it("takes the controller's level toggles, null as the variable's default", async
   } finally {
     controller.close();
   }
+});
+
+it("builds GeoJSON layers from the layers parameter and follows its changes", async () => {
+  const urlParameters = useUrlParameterStore();
+  urlParameters.paramLayers =
+    "geojson,1,0.5,a.json;coastlines;geojson,0,,b.json;grid";
+  const { store } = await openGlobe({});
+  const stack = () =>
+    store.layerStack.map((layer) => layer.geojsonSourceUrl ?? layer.kind);
+  expect(stack()).toEqual(["a.json", "coastlines", "b.json", "grid"]);
+  expect(store.layerStack[0]).toMatchObject({
+    name: "a.json",
+    visible: true,
+    opacity: 0.5,
+  });
+  await vi.waitFor(() =>
+    expect(store.layerStack[2].geojsonNumericProperties).toEqual([])
+  );
+
+  // a layer from a file is in no parameter
+  store.addGeoJsonLayer(createGeoJsonLayer("local", "local.geojson"));
+  // the hash changes: a.json is gone, b.json shown, c.json new
+  urlParameters.paramLayers =
+    "geojson,1,,c.json;coastlines;geojson,1,,b.json;grid";
+  await nextTick();
+  expect(stack()).toEqual([
+    "geojson",
+    "c.json",
+    "coastlines",
+    "b.json",
+    "grid",
+  ]);
+  expect(store.layerStack[3].visible).toBe(true);
 });

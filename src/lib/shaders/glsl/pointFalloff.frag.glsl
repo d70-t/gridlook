@@ -10,6 +10,9 @@ uniform float posterizeLevels;
 uniform float hideBelowValue;
 uniform float hideAboveValue;
 uniform float opacity;
+// GeoJSON layers: points without a value take this colour instead of hiding.
+uniform bool useFixedColor;
+uniform vec3 fixedColor;
 
 void main() {
     vec2 uv = gl_PointCoord * 2.0 - 1.0;
@@ -17,6 +20,11 @@ void main() {
     // Soft circular splat using Gaussian falloff
     float falloff = exp(-r2 * 2.0);
     if (falloff < 0.01) discard;
+
+    if (useFixedColor && is_nan(v_value)) {
+        gl_FragColor = vec4(fixedColor, falloff * opacity);
+        return;
+    }
 
     if (is_nan(v_value) || v_value <= hideBelowValue || v_value >= hideAboveValue) {
         gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);

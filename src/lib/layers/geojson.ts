@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 import { ProjectionHelper } from "../projection/projectionUtils.ts";
 
-type TGeometryOptions = {
+export type TGeometryOptions = {
   radius?: number;
   zOffset?: number;
 };
@@ -164,4 +164,4 @@ function geojson2gpuLineSegmentsGeometry(
   return geometry;
 }
 
-export { geojson2gpuLineSegmentsGeometry };
+export { geojson2gpuLineSegmentsGeometry, unwrapLongitude };

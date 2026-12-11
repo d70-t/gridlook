@@ -41,6 +41,7 @@ import {
 import { splitSourceType, withSourceType } from "@/lib/data/sourceType.ts";
 import { getDefaultRange } from "@/lib/data/variableDecoding.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
+import { isSupportedGeoJsonLayerFile } from "@/lib/layers/geojsonLayerFormats.ts";
 import { loadTextures } from "@/lib/layers/textureStore.ts";
 import { PROJECTION_TYPES, clamp } from "@/lib/projection/projectionUtils.ts";
 import {
@@ -69,6 +70,10 @@ import {
 } from "@/store/usePresenterSync.ts";
 import { useUrlSync } from "@/store/useUrlSync.ts";
 import Toast from "@/ui/common/Toast.vue";
+import {
+  geoJsonLayerFromUrlEntry,
+  useGeoJsonLayers,
+} from "@/ui/common/useGeoJsonLayers.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import { isMobileDevice } from "@/ui/common/viewConstants.ts";
 import type { TCameraState } from "@/ui/grids/composables/useGridCameraState.ts";
@@ -88,6 +93,8 @@ import {
 } from "@/ui/overlays/controls/useTimeAnimation.ts";
 import GlobeControls from "@/ui/overlays/Controls.vue";
 import DistanceScale from "@/ui/overlays/DistanceScale.vue";
+import GeoJsonHoverReadout from "@/ui/overlays/GeoJsonHoverReadout.vue";
+import GeoJsonLegend from "@/ui/overlays/GeoJsonLegend.vue";
 import HoverReadout from "@/ui/overlays/HoverReadout.vue";
 import InfoPanel from "@/ui/overlays/InfoPanel.vue";
 
@@ -95,6 +102,8 @@ const props = defineProps<{ src: string }>();
 
 useUrlSync();
 const { logError } = useLog();
+const { addGeoJsonLayerFromFile, applyGeoJsonLayersParam, loadGeoJsonLayers } =
+  useGeoJsonLayers();
 const store = useGlobeControlStore();
 const urlParameterStore = useUrlParameterStore();
 
@@ -367,6 +376,10 @@ function resetForSourceChange(resetStore: boolean) {
   gridTypeUpdateId += 1;
   detectedGridType.value = undefined;
   datasources.value = undefined;
+  // GeoJSON layers from files cannot be loaded again, so they survive
+  const geoJsonFileLayers = store.layerStack.filter(
+    (layer) => layer.kind === LAYER_KINDS.GEOJSON && !layer.geojsonSourceUrl
+  );
 
   if (resetStore) {
     if (isDisplayMode.value || isPresenterActive.value) {
@@ -390,6 +403,7 @@ function resetForSourceChange(resetStore: boolean) {
         "basemapCatalogUrl",
         "controlPanelVisible",
       ]);
+      store.layerStack.unshift(...geoJsonFileLayers);
     }
   }
 
@@ -410,18 +424,28 @@ function findLayerParam<K extends TLayerUrlEntry["kind"]>(
     Extract<TLayerUrlEntry, { kind: K }> | undefined;
 }
 
-// Built-in layers come from the `layers` parameter; texture layers already in
-// the stack stay on top.
+// Built-in layers and GeoJSON layers with a URL come from the `layers`
+// parameter; texture layers and GeoJSON layers from files already in the
+// stack stay on top.
 function initLayersFromParams() {
   const entries = parseLayersParam(paramLayers.value);
   store.layerStack = [
-    ...store.layerStack.filter((layer) => layer.kind === LAYER_KINDS.TEXTURE),
-    ...entries.map((entry) => ({
-      ...createBuiltinLayer(entry.kind),
-      visible: entry.visible,
-      opacity: "opacity" in entry ? entry.opacity : LAYER_OPACITY.MAX,
-    })),
+    ...store.layerStack.filter(
+      (layer) =>
+        layer.kind === LAYER_KINDS.TEXTURE ||
+        (layer.kind === LAYER_KINDS.GEOJSON && !layer.geojsonSourceUrl)
+    ),
+    ...entries.map((entry) =>
+      entry.kind === LAYER_KINDS.GEOJSON
+        ? geoJsonLayerFromUrlEntry(entry)
+        : {
+            ...createBuiltinLayer(entry.kind),
+            visible: entry.visible,
+            opacity: "opacity" in entry ? entry.opacity : LAYER_OPACITY.MAX,
+          }
+    ),
   ];
+  loadGeoJsonLayers();
 
   const coastlines = findLayerParam(entries, LAYER_KINDS.COASTLINES);
   store.showCoastLines = coastlines?.visible ?? false;
@@ -714,6 +738,42 @@ onMounted(async () => {
   await loadCurrentSource(false);
 });
 
+// A changed hash (an edited or pasted link, the presenter's display) also
+// changes the GeoJSON layers; the other layers follow the next dataset.
+watch(
+  () => paramLayers.value,
+  (layers) => {
+    if (isInitialized.value) {
+      applyGeoJsonLayersParam(parseLayersParam(layers));
+    }
+  }
+);
+
+// GeoJSON files dropped anywhere on the window become layers.
+useEventListener(window, "dragover", (event: DragEvent) => {
+  if (event.dataTransfer?.types.includes("Files")) {
+    event.preventDefault();
+  }
+});
+
+useEventListener(window, "drop", (event: DragEvent) => {
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length === 0) {
+    return;
+  }
+  event.preventDefault();
+  for (const file of files) {
+    if (isSupportedGeoJsonLayerFile(file)) {
+      void addGeoJsonLayerFromFile(file);
+    } else {
+      logError(
+        "Only GeoJSON files (.geojson, .json) can be dropped as layers.",
+        `Couldn't add "${file.name}" as a layer`
+      );
+    }
+  }
+});
+
 // Prevent the long-press context menu on touch-enabled devices (e.g. touchscreen
 // laptops) while still allowing right-click context menus from a regular mouse.
 let lastPointerType = "mouse";
@@ -816,6 +876,8 @@ useEventListener(window, "keydown", (e: KeyboardEvent) => {
         :is-rotated="detectedGridType === GRID_TYPES.REGULAR_ROTATED"
       />
       <HoverReadout v-if="detectedGridType !== undefined" />
+      <GeoJsonHoverReadout v-if="detectedGridType !== undefined" />
+      <GeoJsonLegend v-if="detectedGridType !== undefined" />
       <DistanceScale v-if="detectedGridType !== undefined" />
       <BasemapAttribution v-if="detectedGridType !== undefined" />
     </div>
