@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.10.0](https://github.com/d70-t/gridlook/compare/v1.9.0...v1.10.0) (2026-12-11)
+
+
+### Features
+
+* add GeoJSON layers to the layer stack and the layers URL parameter ([72b2b47](https://github.com/d70-t/gridlook/commit/72b2b47064a3db918668c465d29c8f94b5b69196))
+* free globe camera with zoom to cursor and fingers, compass and north lock ([75d3267](https://github.com/d70-t/gridlook/commit/75d3267d430a5f83c2784189fa30d5c23b75fcb3))
+* GeoJSON layers ([63fb632](https://github.com/d70-t/gridlook/commit/63fb6320c7c9ae67852b5bd9fe62deea71aee48d))
+* **lib:** add a globe camera that turns freely about the globe's centre ([09df203](https://github.com/d70-t/gridlook/commit/09df2036a84ec85ac1047faceb6df8e052f880bd))
+* **lib:** keep a north-locked globe camera north up and off the far side of the poles ([ed9f04b](https://github.com/d70-t/gridlook/commit/ed9f04bacc025747f537138554e4b2d8eca2a0e9))
+* **lib:** read GeoJSON and build GPU-projected fills, lines and points from it ([3fc9acd](https://github.com/d70-t/gridlook/commit/3fc9acd71433ecd56434bb3b5e08c099f6bbbedd))
+* replace multiscale level checkboxes with inline controls ([04e4e7e](https://github.com/d70-t/gridlook/commit/04e4e7e404544c6ca938b15aa18683e0c94c5772))
+* replace multiscale level checkboxes with inline controls ([6c6370c](https://github.com/d70-t/gridlook/commit/6c6370c4785b0c26f4c04b14eb4579fc9c1bb226))
+* **ui:** better variable search ([82fcb63](https://github.com/d70-t/gridlook/commit/82fcb63534f8056a74a55fa4328a02084a208134))
+* **ui:** better variable search ([a6a2cc5](https://github.com/d70-t/gridlook/commit/a6a2cc55844da3c6b3e83b6d112c43c567bc2f3d))
+* **ui:** draw, style and inspect GeoJSON layers ([91f416f](https://github.com/d70-t/gridlook/commit/91f416f69872ab733914d311bba95c437ad700e6))
+* **ui:** grab the globe on a drag, turn it with shift and zoom towards the cursor ([058abdb](https://github.com/d70-t/gridlook/commit/058abdb6a49cc52d2d6d0f6fc57a43a4d92df81f))
+* **ui:** keep the globe's bearing in the URL and send it to a presenter display ([0d99281](https://github.com/d70-t/gridlook/commit/0d99281c1c9d7b815d3688d51ddb6847d1ed05c6))
+* **ui:** lock the globe north up from the compass, an action and the URL; move the compass up left ([f8ba700](https://github.com/d70-t/gridlook/commit/f8ba70059674d4f2406dc07c22b632fcdde0965c))
+* **ui:** show a compass on the globe and turn north up from it, a button or the n key ([f5a77fd](https://github.com/d70-t/gridlook/commit/f5a77fd9e86c5661500a8281d4849627aef0f686))
+* **ui:** zoom towards the fingers on a pinch and move the view with them ([90c568b](https://github.com/d70-t/gridlook/commit/90c568bafa9ebfced19845d60f4fa093962de92e))
+
+
+### Bug Fixes
+
+* drop unused export of assertMetadataJson ([140e417](https://github.com/d70-t/gridlook/commit/140e417ad331562b5a9f5381ac9642ebd27d18d8))
+* **lib:** corrected view when lon appears before lat ([669b003](https://github.com/d70-t/gridlook/commit/669b003e2c66cad3ca8b8e6942c939d1284e3201))
+* **lib:** corrected view when lon appears before lat ([f1cdbad](https://github.com/d70-t/gridlook/commit/f1cdbad7d244bf3d6edef93dcfe59424796d24df))
+* **lib:** decode the base64 _FillValue xarray writes on Zarr v3 ([91eb5e6](https://github.com/d70-t/gridlook/commit/91eb5e6ddead12b2057aa27b7a03f69e923052d3))
+* **lib:** decode the base64 _FillValue xarray writes on Zarr v3 ([dd783a4](https://github.com/d70-t/gridlook/commit/dd783a4ca291e7045c9cffbebfdf082c890b0673))
+* lower `using` declarations in dev so Safari can parse them ([52b46d2](https://github.com/d70-t/gridlook/commit/52b46d2a76d07f2f670d26e286c543ea8a21370a))
+* name the file when Zarr metadata is not valid JSON ([6c75457](https://github.com/d70-t/gridlook/commit/6c754578368acda48d8c80ac21929459f8e4abfa))
+* name the file when Zarr metadata is not valid JSON ([79d1aa6](https://github.com/d70-t/gridlook/commit/79d1aa6708897ec757ffeab7d3977065f866bf7d))
+* read out proj_params for CRS-information ([743c590](https://github.com/d70-t/gridlook/commit/743c590ac0e20cc45addcfc195aa01cf86fc1c17))
+* report missing Zarr metadata for local directories ([5cb254c](https://github.com/d70-t/gridlook/commit/5cb254c726503f4fe57f72043be0452fd178354c))
+* report missing Zarr metadata for local directories (Safari) ([3cdd231](https://github.com/d70-t/gridlook/commit/3cdd2310f470f4fddd48f46d59739c7e773cc6de))
+* state only observed facts in local Zarr metadata error ([c7540b0](https://github.com/d70-t/gridlook/commit/c7540b0c9ba12b50f75232b2d989f20c5943425d))
+* suggest another browser when local Zarr lacks hidden files ([b05e985](https://github.com/d70-t/gridlook/commit/b05e985907c257baa60b6ac7872c7c92c9608af2))
+* treat time without "&lt;unit&gt; since &lt;date&gt;" units as a plain dimension ([d6b66e7](https://github.com/d70-t/gridlook/commit/d6b66e7e896d7036d53cbce84bcc7ce4f600737d))
+* **ui:** smooth the globe camera by having it follow the drag over time ([e1e437d](https://github.com/d70-t/gridlook/commit/e1e437de08b6616ac2c6e0cebf825211a26f9eb1))
+* **ui:** steady the shift twist at the centre and forget a pointer whose release was lost ([5774489](https://github.com/d70-t/gridlook/commit/57744896349246bf22452276437917ca69a95e47))
+
 ## [1.9.0](https://github.com/d70-t/gridlook/compare/v1.8.1...v1.9.0) (2026-11-20)
 
 
