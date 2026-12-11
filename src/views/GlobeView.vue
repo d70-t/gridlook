@@ -31,6 +31,7 @@ import {
   isLocalNetCDFSource,
   isRemoteNetCDFSource,
 } from "@/lib/data/localNetCDF.ts";
+import { isLocalZarrSource } from "@/lib/data/localZarr.ts";
 import { MetadataJsonError } from "@/lib/data/metadataJson.ts";
 import {
   indexFromIndex,
@@ -343,6 +344,7 @@ function prepareDefaults(src: string, index: TSources) {
     levelOfVariable(index.levels, varnameSelector.value) === undefined;
   selectVariableLevel(varnameSelector.value);
   store.levelWhole = paramLevelWhole.value === "true";
+  store.northLocked = urlParameterStore.paramNorthLock !== "false";
   // a value other than true or false leaves it to the default
   store.levelRangeShared =
     paramLevelShared.value === "true" || paramLevelShared.value === "false"
@@ -584,6 +586,9 @@ async function updateSrc(updateId: number) {
         ];
   } else if (isRemoteNetCDFSource(src)) {
     indexPromises = [indexFromRemoteNetCDF(src)];
+  } else if (isLocalZarrSource(src)) {
+    // No JSON index for local directories: it would fetch zarr://local/.
+    indexPromises = [indexFromZarr(src)];
   } else {
     // FIXME: Trying zarr and json-index in parallel and picking the first that
     // works. If both fail, we log the last error which is from the json-index.
@@ -801,6 +806,8 @@ useEventListener(window, "keydown", (e: KeyboardEvent) => {
   }
   if (key === "r") {
     toggleRotate();
+  } else if (key === "n") {
+    store.requestNorthReset();
   } else if (key === "d") {
     toggleDistractionFree();
   } else if (key === "g") {

@@ -40,15 +40,12 @@ import {
 } from "@/lib/layers/gpuProjectedLines.ts";
 import {
   makeGpuProjectedPolygonMaterial,
-  updateGpuProjectedPolygonChoropleth,
-  updateGpuProjectedPolygonMaterial,
+  updateGpuProjectedChoropleth,
 } from "@/lib/layers/gpuProjectedPolygons.ts";
 import { ResourceCache } from "@/lib/layers/ResourceCache.ts";
 import { getTexture } from "@/lib/layers/textureStore.ts";
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
-import { availableColormaps } from "@/lib/shaders/colormapShaders.ts";
 import {
-  getColormapScaleOffset,
   makeGpuProjectedPointMaterial,
   updateProjectionUniforms,
 } from "@/lib/shaders/gridShaders.ts";
@@ -99,15 +96,6 @@ const GRATICULE_GEOJSON_PATHS: Record<TGraticuleSpacing, string> = {
   [GRATICULE_SPACINGS.FIFTEEN_DEGREES]: "static/ne_50m_graticules_15.geojson",
   [GRATICULE_SPACINGS.THIRTY_DEGREES]: "static/ne_50m_graticules_30.geojson",
 };
-
-// GeoJSON layers float just above the globe: fills, then lines, then points.
-const GEOJSON_RADII = {
-  FILL: 1.001,
-  LINE: 1.002,
-  POINT: 1.003,
-} as const;
-
-type TGeoJsonRadius = (typeof GEOJSON_RADII)[keyof typeof GEOJSON_RADII];
 
 type TGeoJsonLayerObject = THREE.Mesh | THREE.LineSegments | THREE.Points;
 
@@ -538,35 +526,44 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     }
   }
 
-  function getGeoJsonProjectionOptions(radius: TGeoJsonRadius) {
-    return { radius: projectionHelper.value.isFlat ? 1 : radius, zOffset: 0 };
-  }
-
   function getGeoJsonStyle(entry: TLayerEntry) {
     return entry.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
+  }
+
+  // GeoJSON layers lie on the globe surface, like the coastlines, so they do
+  // not shift against them or each other as the globe turns. None of their
+  // parts is depth tested: the shaders hide the far side, renderOrder stacks.
+  function getGeoJsonProjectionOptions() {
+    return getLineProjectionOptions(coastStyle);
   }
 
   // Fill mesh, line segments and points of one layer; kinds of geometry the
   // collection does not have are left out.
   function createGeoJsonLayerGroup(data: FeatureCollection) {
     const helper = projectionHelper.value;
-    const fill = getGeoJsonProjectionOptions(GEOJSON_RADII.FILL);
-    const line = getGeoJsonProjectionOptions(GEOJSON_RADII.LINE);
-    const point = getGeoJsonProjectionOptions(GEOJSON_RADII.POINT);
+    const projection = getGeoJsonProjectionOptions();
     const pointMaterial = makeGpuProjectedPointMaterial();
     pointMaterial.uniforms.useFixedColor = { value: true };
     pointMaterial.uniforms.fixedColor = { value: new THREE.Color() };
     const objects: TGeoJsonLayerObject[] = [
       new THREE.Mesh(
-        geojson2gpuPolygonFillGeometry(data, helper, fill),
-        makeGpuProjectedPolygonMaterial({ color: 0, opacity: 1, ...fill })
+        geojson2gpuPolygonFillGeometry(data, helper, projection),
+        makeGpuProjectedPolygonMaterial({
+          color: 0,
+          opacity: 1,
+          ...projection,
+        })
       ),
       new THREE.LineSegments(
-        geojson2gpuLineSegmentsGeometry(geojsonToLines(data), helper, line),
-        makeGpuProjectedLineMaterial({ color: 0, ...line })
+        geojson2gpuLineSegmentsGeometry(
+          geojsonToLines(data),
+          helper,
+          projection
+        ),
+        makeGpuProjectedLineMaterial({ color: 0, ...projection })
       ),
       new THREE.Points(
-        geojson2gpuPointGeometry(data, helper, point.radius),
+        geojson2gpuPointGeometry(data, helper, projection.radius),
         pointMaterial
       ),
     ];
@@ -639,47 +636,24 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
       );
       object.userData.choroplethProperty = property;
     }
-    if (object instanceof THREE.Mesh) {
-      updateGpuProjectedPolygonChoropleth(
-        material,
-        range ? { colormap: style.colormap, ...range } : undefined
-      );
-    } else if (range) {
-      const { addOffset, scaleFactor } = getColormapScaleOffset(
-        range.low,
-        range.high,
-        false
-      );
-      material.uniforms.colormap.value = availableColormaps[style.colormap];
-      material.uniforms.addOffset.value = addOffset;
-      material.uniforms.scaleFactor.value = scaleFactor;
-    }
+    updateGpuProjectedChoropleth(
+      material,
+      range ? { colormap: style.colormap, ...range } : undefined
+    );
   }
 
   function updateGeoJsonGroupProjection(group: THREE.Group) {
     const helper = projectionHelper.value;
+    const projection = getGeoJsonProjectionOptions();
     for (const child of group.children as TGeoJsonLayerObject[]) {
       const material = child.material as THREE.ShaderMaterial;
-      if (child instanceof THREE.LineSegments) {
-        updateGpuProjectedLineMaterial(
-          material,
-          helper,
-          getGeoJsonProjectionOptions(GEOJSON_RADII.LINE)
-        );
-      } else if (child instanceof THREE.Points) {
-        updateProjectionUniforms(
-          material,
-          helper,
-          getGeoJsonProjectionOptions(GEOJSON_RADII.POINT).radius
-        );
-        // like the fills: the globe hides its far side, a flat map has none
-        material.depthTest = !helper.isFlat;
+      if (child instanceof THREE.Points) {
+        updateProjectionUniforms(material, helper, projection.radius);
+        // on the surface, like the fills and lines; the shader hides the far side
+        material.depthTest = false;
       } else {
-        updateGpuProjectedPolygonMaterial(
-          material,
-          helper,
-          getGeoJsonProjectionOptions(GEOJSON_RADII.FILL)
-        );
+        // lines and fills share their projection uniforms
+        updateGpuProjectedLineMaterial(material, helper, projection);
       }
     }
   }

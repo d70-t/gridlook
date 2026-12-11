@@ -15,6 +15,21 @@ function hasNonNullAttribute(attributes: zarr.Attributes, key: string) {
   return Object.hasOwn(attributes, key) && attributes[key] !== null;
 }
 
+/**
+ * A `_FillValue` attribute as a number. xarray writes a float `_FillValue` on
+ * Zarr v3 as base64 of a little-endian float64 (12 characters), e.g.
+ * "AAAAAMD/38A=" for -32767; anything else goes through `Number`.
+ */
+// ponytail: only xarray's float encoding; its complex (list of two) and bytes
+// forms still become NaN.
+export function decodeFillValue(value: unknown) {
+  if (typeof value === "string" && /^[A-Za-z0-9+/]{11}=$/.test(value)) {
+    const bytes = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+    return new DataView(bytes.buffer).getFloat64(0, true);
+  }
+  return Number(value);
+}
+
 export function getMissingValue(
   datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
 ) {
@@ -48,7 +63,7 @@ export function getFillValue(
     return new Float32Array([Number(attributes.fill_value)])[0];
   }
   if (hasNonNullAttribute(attributes, "_FillValue")) {
-    return new Float32Array([Number(attributes._FillValue)])[0];
+    return new Float32Array([decodeFillValue(attributes._FillValue)])[0];
   }
   if (hasNonNullAttribute(attributes, "_fillvalue")) {
     return new Float32Array([Number(attributes._fillvalue)])[0];

@@ -15,13 +15,8 @@ import * as THREE from "three";
 
 import { ProjectionHelper } from "../projection/projectionUtils.ts";
 
-import { unwrapLongitude } from "./geojson.ts";
+import { type TGeometryOptions, unwrapLongitude } from "./geojson.ts";
 import { featurePolygons } from "./geojsonGeometry.ts";
-
-type TGeometryOptions = {
-  radius?: number;
-  zOffset?: number;
-};
 
 // The triangles of a layer while they are collected: six numbers each (lon,
 // lat of the three corners, in the unwrapped lon/lat plane) and the feature
@@ -225,8 +220,9 @@ function tooManyTrianglesError() {
 // Its edges stay under the cell's diagonal, 2.83 deg in the lon/lat plane and
 // less on the sphere. The GPU rasterises a flat triangle between the
 // projected corners, so the interior of a wide triangle sags below the
-// sphere, by 1 - cos(r) for a circumradius r: 3.1e-4 R at r = 1.42 deg, under
-// the 1e-3 R the fill floats above the globe surface.
+// sphere, by 1 - cos(r) for a circumradius r: 3.1e-4 R at r = 1.42 deg. The
+// fill is not depth tested, so that sag never hides it under the surface, and
+// it is too small to shift the fill visibly against its outline.
 // And it spans at most this much longitude, which matters near a pole, where
 // a triangle that is small on the sphere can span any longitude and the edge
 // along the pole latitude has no length at all: such a triangle is drawn

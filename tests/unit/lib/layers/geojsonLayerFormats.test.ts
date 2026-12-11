@@ -36,6 +36,7 @@ const featureCollection = JSON.stringify({
 const BLOCK = Buffer.alloc(1024 * 1024, " ");
 let endlessResponsesOpen = 0;
 let origin = "";
+let lastUserAgent: string | undefined;
 
 function sendWithoutEnd(
   target: NodeJS.WritableStream,
@@ -57,6 +58,7 @@ function sendWithoutEnd(
 }
 
 const server = createServer((request, response) => {
+  lastUserAgent = request.headers["user-agent"];
   if (request.url === "/basins.geojson") {
     // a byte order mark, and a character split between two chunks
     const body = Buffer.from(
@@ -431,6 +433,8 @@ it("loads a URL and parses it", async () => {
   );
   expect(parsed.features).toHaveLength(1);
   expect(parsed.features[0].properties).toEqual({ name: "ä" });
+  // Firefox would send axios' User-Agent and so need a CORS preflight
+  expect(lastUserAgent).not.toMatch(/^axios/);
 });
 
 // The limit counts decoded bytes: the compressed response, a few kB per

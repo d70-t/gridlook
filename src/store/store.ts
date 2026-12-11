@@ -344,6 +344,12 @@ export const useGlobeControlStore = defineStore("globeControl", {
       projectionMode: PROJECTION_TYPES.NEARSIDE_PERSPECTIVE as TProjectionType,
       projectionCenter: { lat: 0, lon: 0 } as TProjectionCenter,
       isRotating: false,
+      // compass direction of screen-up below the globe camera, as rendered
+      bearing: 0,
+      // whether the globe's view is locked north up
+      northLocked: true,
+      // the last request to turn the globe to a bearing, a new object each time
+      bearingRequest: undefined as { bearing: number } | undefined,
       hoverEnabled: false,
       hoveredGridPoint: undefined as THoveredGridPoint | undefined,
       hoveredGeoJsonFeature: undefined as THoveredGeoJsonFeature | undefined,
@@ -772,6 +778,20 @@ export const useGlobeControlStore = defineStore("globeControl", {
     },
     requestGridExport() {
       this.gridExportRequest++;
+    },
+    /** Turn the globe's view about its centre until `bearing` is up. */
+    requestBearing(bearing: number) {
+      this.bearingRequest = { bearing };
+    },
+    requestNorthReset() {
+      this.requestBearing(0);
+    },
+    /** Turn the globe's view north up and lock it so, or let it turn again. */
+    toggleNorthLock() {
+      this.northLocked = !this.northLocked;
+      if (this.northLocked) {
+        this.requestNorthReset();
+      }
     },
     setStreamlinePair(pair?: TVectorVariablePair) {
       this.streamlinePair = pair;

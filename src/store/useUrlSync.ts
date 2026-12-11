@@ -66,6 +66,11 @@ const GLOBE_URL_SYNC_MAP: TUrlSyncEntry[] = [
     transform: (v) => (v ? "true" : ""),
   },
   {
+    key: "northLocked",
+    param: URL_PARAMETERS.NORTH_LOCK,
+    transform: (v) => (v ? "" : "false"),
+  },
+  {
     key: "levelRangeShared",
     param: URL_PARAMETERS.LEVEL_SHARED,
     transform: (v) => (v === undefined ? "" : String(v)),
@@ -84,6 +89,10 @@ const URL_PARAM_SYNC_MAP: TUrlSyncEntry[] = [
   {
     key: "paramCameraAlt",
     param: URL_PARAMETERS.CAMERA_ALT,
+  },
+  {
+    key: "paramCameraBearing",
+    param: URL_PARAMETERS.CAMERA_BEARING,
   },
   {
     key: "paramGridType",

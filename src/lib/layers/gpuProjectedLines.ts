@@ -16,23 +16,35 @@ type TGpuProjectedLineOptions = {
 
 const OVERLAY_AZIMUTHAL_CLIP_MARGIN_DEGREES = 1.0;
 
+/**
+ * The projection uniforms of the GPU-projected overlays: lines and GeoJSON
+ * fills, both kept up to date by updateGpuProjectedLineMaterial.
+ */
+export function makeOverlayProjectionUniforms(
+  options: Omit<TGpuProjectedLineOptions, "color">
+) {
+  return {
+    projectionType: { value: 0 },
+    centerLon: { value: 0.0 },
+    centerLat: { value: 0.0 },
+    projectionRadius: { value: options.radius },
+    azimuthalClipRadius: {
+      value:
+        ((AZIMUTHAL_CLIP_ANGLE - OVERLAY_AZIMUTHAL_CLIP_MARGIN_DEGREES) *
+          Math.PI) /
+        180.0,
+    },
+    zOffset: { value: options.zOffset },
+  };
+}
+
 export function makeGpuProjectedLineMaterial(
   options: TGpuProjectedLineOptions
 ) {
   return new THREE.ShaderMaterial({
     uniforms: {
       lineColor: { value: new THREE.Color(options.color) },
-      projectionType: { value: 0 },
-      centerLon: { value: 0.0 },
-      centerLat: { value: 0.0 },
-      projectionRadius: { value: options.radius },
-      azimuthalClipRadius: {
-        value:
-          ((AZIMUTHAL_CLIP_ANGLE - OVERLAY_AZIMUTHAL_CLIP_MARGIN_DEGREES) *
-            Math.PI) /
-          180.0,
-      },
-      zOffset: { value: options.zOffset },
+      ...makeOverlayProjectionUniforms(options),
     },
     transparent: true,
     depthWrite: false,

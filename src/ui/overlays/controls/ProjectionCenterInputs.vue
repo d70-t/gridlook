@@ -116,28 +116,3 @@ function resetProjectionCenter() {
     </div>
   </div>
 </template>
-
-<style scoped>
-.projection-input {
-  text-align: right;
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
-
-.projection-center .button.is-static {
-  min-width: 3rem;
-}
-
-.projection-center .projection-columns {
-  margin-left: 0;
-  margin-right: 0;
-}
-
-.projection-center .projection-columns > .column:first-child {
-  padding-left: 0;
-}
-
-.projection-center .projection-columns > .column:last-child {
-  padding-right: 0;
-}
-</style>
