@@ -15,10 +15,6 @@ varying vec2 vUv;
 varying vec2 vProjectedXY;
 varying vec3 vGlobePosition;
 
-bool isInvalidProjection(vec3 projected) {
-  return is_nan(projected.x) || is_nan(projected.y) || is_nan(projected.z);
-}
-
 vec3 project(vec2 point) {
   return projectLatLon(
     point.x,
