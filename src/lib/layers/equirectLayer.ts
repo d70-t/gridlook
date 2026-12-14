@@ -3,8 +3,6 @@
 // sphere) or onto flat projections (quad with inverse-projection shader).
 // Used by user-uploaded texture layers; the basemap reuses its land cutout.
 
-import loadEPSG from "@developmentseed/epsg/all";
-import epsgDatabaseUrl from "@developmentseed/epsg/all.csv.gz?url";
 import * as d3 from "d3-geo";
 import { fromBlob, type TypedArrayWithDimensions } from "geotiff";
 import * as THREE from "three";
@@ -13,7 +11,7 @@ import {
   buildReprojectionMesh,
   createCrsTransform,
   GeoTiffModelType,
-  getProjectedEpsgCode,
+  lookupGeoTiffCRS,
   type TGeoTiffModelType,
   type TReprojectionMesh,
 } from "./geotiffReprojection.ts";
@@ -291,12 +289,8 @@ async function getGeoTiffReprojectionMesh(
   if (isGeographicGeoTiff(image) && hasDegreeAngularUnits(image)) {
     return undefined;
   }
-  const epsg = getProjectedEpsgCode(image.getGeoKeys());
-  const wkt =
-    epsg === undefined
-      ? undefined
-      : (await loadEPSG(epsgDatabaseUrl)).get(epsg);
-  if (!wkt) {
+  const crs = await lookupGeoTiffCRS(image.getGeoKeys());
+  if (!crs) {
     throw new Error(UNSUPPORTED_GEOTIFF_CRS_MESSAGE);
   }
   const [originX, originY] = image.getOrigin();
@@ -308,7 +302,7 @@ async function getGeoTiffReprojectionMesh(
       origin: [originX, originY],
       resolution: [resolutionX, resolutionY],
     },
-    createCrsTransform(wkt)
+    createCrsTransform(crs)
   );
 }
 

@@ -1,12 +1,15 @@
 // Pure helpers for draping projected GeoTIFFs (UTM, Lambert, polar
-// stereographic, ...): read the CRS from the geokeys, build lon/lat transforms
-// from its WKT and triangulate the image into a lon/lat mesh with texture UVs.
+// stereographic, ...): read the CRS from the geokeys, resolve it like the
+// data grids do, build lon/lat transforms and triangulate the image into a
+// lon/lat mesh with texture UVs.
 
-import { parseWkt, projectionFunctions } from "@developmentseed/proj";
 import {
   RasterReprojector,
   type InitialTriangulation,
 } from "@developmentseed/raster-reproject";
+import proj4 from "proj4";
+
+import { resolveEpsgCode } from "@/lib/data/crsLookup.ts";
 
 export const GeoTiffModelType = {
   PROJECTED: 1,
@@ -67,9 +70,25 @@ export function getProjectedEpsgCode(
   return code;
 }
 
-export function createCrsTransform(wkt: string): TCrsTransform {
-  const { projectTo4326, projectFrom4326 } = projectionFunctions(parseWkt(wkt));
-  return { toLonLat: projectTo4326, fromLonLat: projectFrom4326 };
+/**
+ * The CRS of a projected GeoTIFF as a string proj4 accepts, resolved through
+ * the same EPSG lookup as the data grids; `null` for geographic rasters,
+ * user-defined projections and codes the EPSG database does not know.
+ */
+export async function lookupGeoTiffCRS(
+  geoKeys: TGeoTiffGeoKeys | null
+): Promise<string | null> {
+  const code = getProjectedEpsgCode(geoKeys);
+  return code === undefined ? null : await resolveEpsgCode(code);
+}
+
+/** Lon/lat transforms for a CRS string proj4 accepts (EPSG name, WKT, PROJ). */
+export function createCrsTransform(crs: string): TCrsTransform {
+  const converter = proj4(crs, "EPSG:4326");
+  return {
+    toLonLat: (x, y) => converter.forward([x, y]) as [number, number],
+    fromLonLat: (lon, lat) => converter.inverse([lon, lat]) as [number, number],
+  };
 }
 
 /** Regular grid over the UV square, split along one diagonal, with halfedges. */

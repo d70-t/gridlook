@@ -1,27 +1,27 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 
-import loadEPSG from "@developmentseed/epsg/all";
 import { fromArrayBuffer } from "geotiff";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildReprojectionMesh,
   createCrsTransform,
   getProjectedEpsgCode,
+  lookupGeoTiffCRS,
 } from "@/lib/layers/geotiffReprojection.ts";
 
-const require = createRequire(import.meta.url);
 const fixture = readFileSync(
   new URL("./fixtures/utm-zone-12n.tif", import.meta.url)
 );
-const epsgDatabase = loadEPSG(
-  URL.createObjectURL(
-    new Blob([
-      readFileSync(require.resolve("@developmentseed/epsg/all.csv.gz")),
-    ])
-  )
-);
+
+// ETRS89 / UTM zone 32N: not among proj4's built-in definitions, so it has
+// to come from the EPSG database, mocked here like in crsLookup.test.ts.
+const ETRS89_UTM32 =
+  'PROJCS["ETRS89 / UTM zone 32N",GEOGCS["ETRS89",DATUM["European_Terrestrial_Reference_System_1989",SPHEROID["GRS 1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",9],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["metre",1]]';
+
+vi.mock("@/lib/data/epsgDatabase.ts", () => ({
+  loadEPSGDatabase: vi.fn(async () => new Map([[25832, ETRS89_UTM32]])),
+}));
 
 describe("getProjectedEpsgCode", () => {
   it("reads the projected EPSG code", () => {
@@ -50,6 +50,48 @@ describe("getProjectedEpsgCode", () => {
   });
 });
 
+describe("lookupGeoTiffCRS", () => {
+  it("resolves codes proj4 defines without the database", async () => {
+    expect(
+      await lookupGeoTiffCRS({
+        GTModelTypeGeoKey: 1,
+        ProjectedCSTypeGeoKey: 32612,
+      })
+    ).toBe("EPSG:32612");
+  });
+
+  it("resolves other codes through the EPSG database", async () => {
+    expect(
+      await lookupGeoTiffCRS({
+        GTModelTypeGeoKey: 1,
+        ProjectedCSTypeGeoKey: 25832,
+      })
+    ).toBe(ETRS89_UTM32);
+  });
+
+  it("has no CRS for geographic, user-defined or unknown projections", async () => {
+    expect(
+      await lookupGeoTiffCRS({
+        GTModelTypeGeoKey: 2,
+        GeographicTypeGeoKey: 4326,
+      })
+    ).toBeNull();
+    expect(
+      await lookupGeoTiffCRS({
+        GTModelTypeGeoKey: 1,
+        ProjectedCSTypeGeoKey: 32767,
+      })
+    ).toBeNull();
+    expect(
+      await lookupGeoTiffCRS({
+        GTModelTypeGeoKey: 1,
+        ProjectedCSTypeGeoKey: 99999,
+      })
+    ).toBeNull();
+    expect(await lookupGeoTiffCRS(null)).toBeNull();
+  });
+});
+
 async function buildFixtureMesh() {
   const tiff = await fromArrayBuffer(
     fixture.buffer.slice(
@@ -58,9 +100,8 @@ async function buildFixtureMesh() {
     )
   );
   const image = await tiff.getImage();
-  const epsg = getProjectedEpsgCode(image.getGeoKeys());
-  const wkt = (await epsgDatabase).get(epsg!);
-  expect(wkt).toContain("UTM zone 12N");
+  const crs = await lookupGeoTiffCRS(image.getGeoKeys());
+  expect(crs).toBe("EPSG:32612");
   const [originX, originY] = image.getOrigin();
   const [resolutionX, resolutionY] = image.getResolution();
   return buildReprojectionMesh(
@@ -70,7 +111,7 @@ async function buildFixtureMesh() {
       origin: [originX, originY],
       resolution: [resolutionX, resolutionY],
     },
-    createCrsTransform(wkt!)
+    createCrsTransform(crs!)
   );
 }
 
