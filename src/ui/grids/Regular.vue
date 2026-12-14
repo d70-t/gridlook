@@ -439,8 +439,15 @@ async function getDims() {
     const coordinates = isProjectedXY
       ? projectedAxisCoordinatesToLonLat(x, y, crs)
       : { longitudes: x, latitudes: y };
-    longitudes.value = new Float32Array(new Set(coordinates.longitudes));
-    latitudes.value = new Float32Array(new Set(coordinates.latitudes));
+    // Projected axes keep one coordinate per cell: float32 cannot tell the
+    // neighbouring cells of a sub-metre grid apart at UTM magnitudes, and
+    // dropping the equal ones would leave fewer coordinates than data cells.
+    longitudes.value = isProjectedXY
+      ? coordinates.longitudes
+      : new Float32Array(new Set(coordinates.longitudes));
+    latitudes.value = isProjectedXY
+      ? coordinates.latitudes
+      : new Float32Array(new Set(coordinates.latitudes));
   }
 }
 
