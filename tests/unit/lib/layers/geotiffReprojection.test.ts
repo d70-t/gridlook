@@ -191,7 +191,9 @@ describe("buildReprojectionMesh", () => {
     expect(maxLon - minLon).toBeLessThan(8);
     expect(Math.abs(minLon)).toBeGreaterThan(176);
   });
+});
 
+describe("triangulateGrid", () => {
   it("seeds the reprojector with its own triangle winding", () => {
     // The reprojector's rectangle seed winds (p3, p0, p2): a positive orient
     // in UV space. Grid cells wound the other way made its Delaunay
@@ -211,7 +213,9 @@ describe("buildReprojectionMesh", () => {
       }
     }
   });
+});
 
+describe("buildReprojectionMesh near a pole", () => {
   it("drapes a polar stereographic fixture as a fan around its meridian", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

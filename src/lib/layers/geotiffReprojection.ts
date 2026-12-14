@@ -138,15 +138,21 @@ function clampCells(spanDegrees: number) {
   return Math.max(1, Math.min(MAX_SEED_CELLS, cells));
 }
 
-/**
- * Triangulate a projected raster into lon/lat vertices with image UVs,
- * refined where linear interpolation deviates from the true projection.
- */
-export function buildReprojectionMesh(
-  raster: TRasterGeometry,
-  transform: TCrsTransform
-): TReprojectionMesh {
-  const { width, height, origin, resolution } = raster;
+/** A seed grid sized to the lon/lat span of the raster's corners. */
+function seedTriangulation(corners: [number, number][]) {
+  let lonSpan = 0;
+  let latSpan = 0;
+  for (const a of corners) {
+    for (const b of corners) {
+      lonSpan = Math.max(lonSpan, Math.abs(a[0] - b[0]));
+      latSpan = Math.max(latSpan, Math.abs(a[1] - b[1]));
+    }
+  }
+  return triangulateGrid(clampCells(lonSpan), clampCells(latSpan));
+}
+
+/** Pixel centres to CRS coordinates and back. */
+function pixelTransforms({ origin, resolution }: TRasterGeometry) {
   const pixelToCrs = (px: number, py: number): [number, number] => [
     origin[0] + (px + 0.5) * resolution[0],
     origin[1] + (py + 0.5) * resolution[1],
@@ -155,6 +161,19 @@ export function buildReprojectionMesh(
     (x - origin[0]) / resolution[0] - 0.5,
     (y - origin[1]) / resolution[1] - 0.5,
   ];
+  return { pixelToCrs, crsToPixel };
+}
+
+/**
+ * Triangulate a projected raster into lon/lat vertices with image UVs,
+ * refined where linear interpolation deviates from the true projection.
+ */
+export function buildReprojectionMesh(
+  raster: TRasterGeometry,
+  transform: TCrsTransform
+): TReprojectionMesh {
+  const { width, height } = raster;
+  const { pixelToCrs, crsToPixel } = pixelTransforms(raster);
   const centerLon = transform.toLonLat(...pixelToCrs(width / 2, height / 2))[0];
   // A raster containing a pole has no continuous longitude unwrapping: the
   // triangles around the pole would span every longitude. Refuse it rather
@@ -175,14 +194,6 @@ export function buildReprojectionMesh(
     [0, height - 1],
     [width - 1, height - 1],
   ].map(([px, py]) => toUnwrappedLonLat(...pixelToCrs(px, py)));
-  let lonSpan = 0;
-  let latSpan = 0;
-  for (const a of corners) {
-    for (const b of corners) {
-      lonSpan = Math.max(lonSpan, Math.abs(a[0] - b[0]));
-      latSpan = Math.max(latSpan, Math.abs(a[1] - b[1]));
-    }
-  }
   const reprojector = new RasterReprojector(
     {
       forwardTransform: pixelToCrs,
@@ -192,12 +203,7 @@ export function buildReprojectionMesh(
     },
     width,
     height,
-    {
-      initialTriangulation: triangulateGrid(
-        clampCells(lonSpan),
-        clampCells(latSpan)
-      ),
-    }
+    { initialTriangulation: seedTriangulation(corners) }
   );
   reprojector.run(MAX_MESH_ERROR_PIXELS, {
     maxIterations: MAX_MESH_ITERATIONS,
