@@ -25,6 +25,10 @@ const GEOTIFF_USER_DEFINED = 32767;
 const SEED_CELL_DEGREES = 2;
 const MAX_SEED_CELLS = 90;
 const MAX_MESH_ERROR_PIXELS = 0.5;
+const MAX_MESH_ITERATIONS = 50000;
+
+export const POLE_GEOTIFF_MESSAGE =
+  "GeoTIFF layers that contain a pole are not supported yet; crop the raster below the pole before uploading.";
 
 export type TGeoTiffGeoKeys = Partial<Record<string, unknown>>;
 
@@ -91,8 +95,16 @@ export function createCrsTransform(crs: string): TCrsTransform {
   };
 }
 
-/** Regular grid over the UV square, split along one diagonal, with halfedges. */
-function triangulateGrid(cols: number, rows: number): InitialTriangulation {
+/**
+ * Regular grid over the UV square, split along one diagonal, with halfedges.
+ * Triangles wind like the reprojector's own rectangle seed (positive
+ * `orient` in UV space); the opposite winding makes its Delaunay
+ * legalization flip the wrong edges and the refinement never converges.
+ */
+export function triangulateGrid(
+  cols: number,
+  rows: number
+): InitialTriangulation {
   const uvs: number[] = [];
   const triangles: number[] = [];
   for (let row = 0; row <= rows; row++) {
@@ -106,7 +118,7 @@ function triangulateGrid(cols: number, rows: number): InitialTriangulation {
       const b = a + 1;
       const c = a + cols + 1;
       const d = c + 1;
-      triangles.push(a, b, d, a, d, c);
+      triangles.push(a, d, b, a, c, d);
     }
   }
   const edgeIndex = new Map<string, number>();
@@ -139,12 +151,22 @@ export function buildReprojectionMesh(
     origin[0] + (px + 0.5) * resolution[0],
     origin[1] + (py + 0.5) * resolution[1],
   ];
+  const crsToPixel = (x: number, y: number): [number, number] => [
+    (x - origin[0]) / resolution[0] - 0.5,
+    (y - origin[1]) / resolution[1] - 0.5,
+  ];
   const centerLon = transform.toLonLat(...pixelToCrs(width / 2, height / 2))[0];
+  // A raster containing a pole has no continuous longitude unwrapping: the
+  // triangles around the pole would span every longitude. Refuse it rather
+  // than draw it wrong (the data grid's wrap instances would be the fix).
+  for (const poleLat of [90, -90]) {
+    const [px, py] = crsToPixel(...transform.fromLonLat(centerLon, poleLat));
+    if (px >= -0.5 && px <= width - 0.5 && py >= -0.5 && py <= height - 0.5) {
+      throw new Error(POLE_GEOTIFF_MESSAGE);
+    }
+  }
   const toUnwrappedLonLat = (x: number, y: number): [number, number] => {
     const [lon, lat] = transform.toLonLat(x, y);
-    // ponytail: a raster containing a pole has no continuous unwrapping, so
-    // triangles on the cut opposite centerLon are refined up to the iteration
-    // cap and hidden by the shader; the data grid's wrap instances would fix it.
     return [lon - 360 * Math.round((lon - centerLon) / 360), lat];
   };
   const corners = [
@@ -164,10 +186,7 @@ export function buildReprojectionMesh(
   const reprojector = new RasterReprojector(
     {
       forwardTransform: pixelToCrs,
-      inverseTransform: (x, y) => [
-        (x - origin[0]) / resolution[0] - 0.5,
-        (y - origin[1]) / resolution[1] - 0.5,
-      ],
+      inverseTransform: crsToPixel,
       forwardReproject: toUnwrappedLonLat,
       inverseReproject: (lon, lat) => transform.fromLonLat(lon, lat),
     },
@@ -180,7 +199,15 @@ export function buildReprojectionMesh(
       ),
     }
   );
-  reprojector.run(MAX_MESH_ERROR_PIXELS);
+  reprojector.run(MAX_MESH_ERROR_PIXELS, {
+    maxIterations: MAX_MESH_ITERATIONS,
+  });
+  if (reprojector.getMaxError() > MAX_MESH_ERROR_PIXELS) {
+    // Drawing an unconverged mesh puts the image in the wrong place.
+    throw new Error(
+      `GeoTIFF reprojection mesh did not converge (${reprojector.getMaxError().toFixed(1)} px error after ${MAX_MESH_ITERATIONS} refinements).`
+    );
+  }
   return toReprojectionMesh(reprojector, width, height);
 }
 
