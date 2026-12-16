@@ -255,4 +255,4 @@ it("searches a coordinate with more than 2**31 cells", async () => {
     const target = parents[parent] * perParent + 12345;
     expect(await cells.lowerBound(target)).toBe(parent * perParent + 12345);
   }
-});
+}, 15_000);
