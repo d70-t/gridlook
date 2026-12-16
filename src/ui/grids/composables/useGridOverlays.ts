@@ -140,6 +140,9 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     string,
     { maskMode: TLandSeaMaskMode; layerTexture: TImageLayerTexture }
   >();
+  // layers that could not be read, with the mask mode they failed in, so each
+  // is reported once
+  const failedTextureLayers = new Map<string, TLandSeaMaskMode | undefined>();
   const geoJsonLayerGroups = new Map<string, THREE.Group>();
   let textureLayersUpdating = false;
   let textureLayersDirty = false;
@@ -460,6 +463,44 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     }
   }
 
+  // The mesh of a layer, built once the layer is shown. One that cannot be read
+  // is reported once and tried again in another mask mode, or when it is hidden
+  // and shown.
+  async function addTextureLayerMesh(entry: TLayerEntry, scene: THREE.Scene) {
+    if (!entry.visible) {
+      failedTextureLayers.delete(entry.id);
+      return undefined;
+    }
+    const { maskMode } = entry;
+    if (
+      failedTextureLayers.has(entry.id) &&
+      failedTextureLayers.get(entry.id) === maskMode
+    ) {
+      return undefined;
+    }
+    try {
+      const layerTexture = await getLayerTexture(entry);
+      if (!layerTexture) {
+        return undefined;
+      }
+      const mesh = createEquirectLayerMesh(
+        layerTexture.texture,
+        projectionHelper.value,
+        `textureLayer:${entry.id}`,
+        layerTexture.bounds,
+        layerTexture.mesh
+      );
+      textureLayerMeshes.set(entry.id, mesh);
+      scene.add(mesh);
+      failedTextureLayers.delete(entry.id);
+      return mesh;
+    } catch (error) {
+      failedTextureLayers.set(entry.id, maskMode);
+      logError(error, `Couldn't load the image layer "${entry.name}"`);
+      return undefined;
+    }
+  }
+
   async function syncTextureLayers(forceRebuild: boolean) {
     const scene = getScene();
     if (!scene) {
@@ -477,6 +518,11 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
         textureCache.delete(id);
       }
     }
+    for (const id of failedTextureLayers.keys()) {
+      if (!wanted.has(id)) {
+        failedTextureLayers.delete(id);
+      }
+    }
 
     for (const entry of entries) {
       const maskModeChanged =
@@ -485,22 +531,9 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
       if (forceRebuild || maskModeChanged) {
         removeTextureLayerMesh(entry.id);
       }
-      let mesh = textureLayerMeshes.get(entry.id);
-      if (!mesh && entry.visible) {
-        const layerTexture = await getLayerTexture(entry);
-        if (!layerTexture) {
-          continue;
-        }
-        mesh = createEquirectLayerMesh(
-          layerTexture.texture,
-          projectionHelper.value,
-          `textureLayer:${entry.id}`,
-          layerTexture.bounds,
-          layerTexture.mesh
-        );
-        textureLayerMeshes.set(entry.id, mesh);
-        scene.add(mesh);
-      }
+      const mesh =
+        textureLayerMeshes.get(entry.id) ??
+        (await addTextureLayerMesh(entry, scene));
       if (mesh) {
         mesh.visible = entry.visible;
       }
