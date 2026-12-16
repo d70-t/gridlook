@@ -273,9 +273,14 @@ async function determineGridTypeFromGeoZarr(
   datasources: TSources,
   varnameSelector: string
 ): Promise<T_GRID_TYPES | null> {
-  return (await loadGeoZarrGrid(datasources, varnameSelector))?.hasCRS
-    ? await projectedGridType(datasources, varnameSelector)
-    : null;
+  if (!(await loadGeoZarrGrid(datasources, varnameSelector))?.hasCRS) {
+    return null;
+  }
+  // Without its CRS the other checks decide: lat/lon axes need none, and
+  // projected ones fail there.
+  return await projectedGridType(datasources, varnameSelector).catch(
+    () => null
+  );
 }
 
 // Determine grid type from lat/lon data analysis

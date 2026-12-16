@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import {
   findProjectedXYNames,
+  getCRSWkt,
   hasTrailingProjectedXYDimensions,
   loadGridAxes,
 } from "@/lib/data/coordinateVariables.ts";
@@ -9,6 +10,11 @@ import { getGridType, GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
 
+vi.mock("@/lib/data/epsgDatabase.ts", () => ({
+  loadEPSGDatabase: vi.fn(async () => {
+    throw new Error("offline");
+  }),
+}));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
     getCRSInfo: vi.fn(),
@@ -231,4 +237,48 @@ it("accepts a transform given only by the levels of a multiscales layout", async
   expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
     GRID_TYPES.REGULAR
   );
+});
+
+it("fails rather than drop a CRS it cannot look up", async () => {
+  // not built into proj4, so it takes the EPSG database
+  const attrs = { ...GEOZARR_ATTRS, "proj:code": "EPSG:3413" };
+  mockStore({ [VARIABLE]: { attrs, shape: [4, 8] } });
+  await expect(getCRSWkt(SOURCES, VARIABLE)).rejects.toThrow("offline");
+  const logError = vi.fn();
+  expect(await getGridType(true, VARIABLE, SOURCES, logError)).toBe(
+    GRID_TYPES.ERROR
+  );
+  expect(logError).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "offline" }),
+    "Could not determine grid type"
+  );
+});
+
+it("opens what does not need the CRS it cannot look up", async () => {
+  // ETRS89 in degrees: lat/lon axes are drawn as they are
+  const attrs = {
+    ...GEOZARR_ATTRS,
+    "spatial:dimensions": ["lat", "lon"],
+    "proj:code": "EPSG:4258",
+  };
+  mockStore({ [VARIABLE]: { attrs, shape: [4, 8] } });
+  vi.mocked(ZarrDataManager.getDimensionNames).mockResolvedValue([
+    "lat",
+    "lon",
+  ]);
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.REGULAR
+  );
+});
+
+it("falls back to the grid mapping for a CRS it cannot look up", async () => {
+  const attrs = {
+    "proj:code": "EPSG:3413",
+    ["grid_mapping_name"]: "polar_stereographic",
+    ["latitude_of_projection_origin"]: 90,
+    ["straight_vertical_longitude_from_pole"]: -45,
+    ["standard_parallel"]: 70,
+  };
+  mockStore({ [VARIABLE]: { attrs, shape: [4, 8] } });
+  expect(await getCRSWkt(SOURCES, VARIABLE)).toContain("+proj=stere");
 });

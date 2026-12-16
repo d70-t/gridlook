@@ -234,8 +234,17 @@ function getGridMappingCRS(attrs: zarr.Attributes) {
 }
 
 // A WKT/PROJ string or EPSG code first, then a CF grid mapping.
+// Throws when an EPSG code cannot be looked up and nothing else names the CRS.
 async function resolveCRS(attrs: zarr.Attributes) {
-  return (await lookupCRS(attrs)) ?? getGridMappingCRS(attrs);
+  const gridMapping = getGridMappingCRS(attrs);
+  try {
+    return (await lookupCRS(attrs)) ?? gridMapping;
+  } catch (error) {
+    if (gridMapping) {
+      return gridMapping;
+    }
+    throw error;
+  }
 }
 
 /** `resolveCRS` for callers that cannot wait for the EPSG database. */
@@ -267,13 +276,18 @@ export async function getCRSWkt(
       ),
   ];
   for (const source of sources) {
+    let attrs: zarr.Attributes;
     try {
-      const wkt = await resolveCRS((await source()).attrs);
-      if (wkt) {
-        return wkt;
-      }
+      attrs = (await source()).attrs;
     } catch {
       // Fall through to the next source.
+      continue;
+    }
+    // Not caught: a CRS that is named but cannot be looked up now must not
+    // pass for a dataset without one, which is drawn somewhere else.
+    const wkt = await resolveCRS(attrs);
+    if (wkt) {
+      return wkt;
     }
   }
   return null;
@@ -1053,7 +1067,8 @@ async function isRotatedAxesLatLon(
   ) {
     return false;
   }
-  const crsWkt = await getCRSWkt(datasources, variable);
+  // No EPSG code is a rotated pole, so a failed lookup of one is no obstacle.
+  const crsWkt = await getCRSWkt(datasources, variable).catch(() => null);
   return crsWkt !== null && isRotatedPoleCRS(crsWkt);
 }
 
