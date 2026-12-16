@@ -222,7 +222,7 @@ type TCRS = string | { uri?: unknown; [key: string]: unknown };
 type TTileMatrixSet = {
   id?: unknown;
   crs?: TCRS;
-  tileMatrices: { id?: unknown; cellSize?: unknown }[];
+  tileMatrices: unknown[];
 };
 
 // The CRS of an OGC tile matrix set as a string: an identifier or URI.
@@ -253,6 +253,9 @@ function tileMatrixCellSizes(tileMatrixSet: unknown): Map<string, number> {
     ? METERS_PER_DEGREE
     : 1;
   for (const matrix of tileMatrixSet.tileMatrices) {
+    if (!isRecord(matrix)) {
+      continue;
+    }
     const cellSize = Number(matrix.cellSize);
     if (typeof matrix.id === "string" && cellSize > 0) {
       sizes.set(matrix.id, cellSize * factor);

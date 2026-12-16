@@ -190,3 +190,45 @@ it("names the projected axes from spatial:dimensions when they are not x/y", asy
     await findProjectedXYNames(SOURCES, VARIABLE, ["lat", "lon"])
   ).toBeNull();
 });
+
+it("takes a CRS declared only on the parent group", async () => {
+  const polar = {
+    ...GEOZARR_ATTRS,
+    "proj:code": undefined,
+    "proj:wkt2": "+proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45 +datum=WGS84",
+  };
+  mockStore({ [VARIABLE]: { attrs: {}, shape: [4, 8] } }, polar);
+  // The dataset root, above the parent group, names no CRS.
+  vi.mocked(ZarrDataManager.getDatasetGroup).mockResolvedValue({
+    attrs: {},
+  } as Awaited<ReturnType<typeof ZarrDataManager.getDatasetGroup>>);
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.CURVILINEAR
+  );
+});
+
+it.each([
+  ["names a tile matrix set", { ["tile_matrix_set"]: "WebMercatorQuad" }],
+  ["has an empty layout", { layout: [] }],
+])("accepts a group whose multiscales %s", async (_case, multiscales) => {
+  const pyramid = { ...GEOZARR_ATTRS, multiscales };
+  mockStore({ [VARIABLE]: { attrs: {}, shape: [4, 8] } }, pyramid);
+  const { x } = await loadGridAxes(SOURCES, VARIABLE, ["y", "x"]);
+  expect(x[0]).toBe(10.125);
+});
+
+it("accepts a transform given only by the levels of a multiscales layout", async () => {
+  const { "spatial:transform": transform, ...shared } = GEOZARR_ATTRS;
+  const pyramid = {
+    ...shared,
+    multiscales: { layout: [{ asset: "0", "spatial:transform": transform }] },
+  };
+  mockStore({ [VARIABLE]: { attrs: {}, shape: [4, 8] } }, pyramid);
+  expect(await findProjectedXYNames(SOURCES, VARIABLE, ["y", "x"])).toEqual({
+    xName: "x",
+    yName: "y",
+  });
+  expect(await getGridType(true, VARIABLE, SOURCES, vi.fn())).toBe(
+    GRID_TYPES.REGULAR
+  );
+});

@@ -54,15 +54,16 @@ selected data variable in order:
 
    If the selected variable, or its parent group, carries the GeoZarr
    [`spatial`](https://github.com/zarr-conventions/spatial) convention
-   (`spatial:dimensions`, with `spatial:transform` or `spatial:bbox`) together
-   with the [`proj`](https://github.com/zarr-conventions/geo-proj) convention
+   (`spatial:dimensions` and `spatial:transform`) together with the
+   [`proj`](https://github.com/zarr-conventions/geo-proj) convention
    (`proj:code`, `proj:wkt2` or `proj:projjson`), the grid is a projected
    `regular` grid in the CRS the `proj:*` attribute names (polar
    stereographic is `curvilinear`, as below). Its projected x/y dimensions
    are the last two entries of `spatial:dimensions` (Y, then X), whatever
    their names. A store without coordinate arrays for them gets its axes from
-   the `spatial:transform` and the array shape (cell centres for `pixel` registration, grid lines for `node`); a
-   rotated or sheared transform is not supported.
+   the `spatial:transform` and the array shape (cell centres for `pixel`
+   registration, grid lines for `node`); a rotated or sheared transform is
+   not supported.
 
 5. **Dimension names**
 
@@ -96,9 +97,9 @@ selected data variable in order:
 
    If latitude/longitude coordinates cannot be read and the dimensions contain
    both `x` and `y`, Gridlook reads the CRS from the CRS variable, the
-   variable's own attributes, or the dataset group: WKT or PROJ strings in
-   `crs_wkt`, `spatial_ref`, or `projection`, a bare EPSG code (`EPSG:32612`)
-   in those attributes, or the GeoZarr `proj:code`, `proj:epsg`, `proj:wkt2`
+   variable's own attributes, its parent group, or the dataset group: WKT or
+   PROJ strings in `crs_wkt`, `proj4_params`, `proj_params`, `spatial_ref`, or
+   `projection`, a bare EPSG code (`EPSG:32612`) in those attributes, or the GeoZarr `proj:code`, `proj:epsg`, `proj:wkt2`
    and `proj:projjson` attributes. EPSG codes are resolved with the bundled
    EPSG database:
 

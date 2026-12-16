@@ -74,3 +74,15 @@ it("takes a projected inline set's cell size as metres", () => {
   });
   expect(levels).toEqual([{ path: "5", resolution: 4891.96981025128 }]);
 });
+
+it("skips tile matrices that are not objects", () => {
+  const levels = parseMultiscales({
+    multiscales: {
+      [MultiscalesKey.TILE_MATRIX_SET]: {
+        crs: "EPSG:32612",
+        tileMatrices: [null, { id: "0", cellSize: 10 }],
+      },
+    },
+  });
+  expect(levels).toEqual([{ path: "0", resolution: 10 }]);
+});

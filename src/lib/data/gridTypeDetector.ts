@@ -9,7 +9,7 @@ import {
   isLongitudeName,
   isPolarStereographicCRS,
 } from "./coordinateVariables.ts";
-import { isGeoZarrAttrs } from "./geoZarr.ts";
+import { loadGeoZarrGrid } from "./geoZarr.ts";
 import { currentLevel } from "./levels.ts";
 import { getTriangularMesh } from "./triangularMesh.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
@@ -186,24 +186,25 @@ async function checkRegularGridFromDimensions(
   return multiDimensional.includes(true) ? null : GRID_TYPES.REGULAR;
 }
 
+// Projected grids reuse the regular renderer's coarse mesh + data texture and
+// are reprojected with proj4 there. Polar stereographic stays curvilinear
+// because a subsampled mesh cell must not span the pole.
+async function projectedGridType(datasources: TSources, variable: string) {
+  const crsWkt = await getCRSWkt(datasources, variable);
+  return crsWkt && isPolarStereographicCRS(crsWkt)
+    ? GRID_TYPES.CURVILINEAR
+    : GRID_TYPES.REGULAR;
+}
+
 // Check if grid uses projected x/y coordinates (e.g. EPSG:3857 with spatial_ref)
 async function determineProjectedXYGridType(
   datasources: TSources,
   variable: string,
   dimensions: string[]
 ): Promise<T_GRID_TYPES | null> {
-  if (!(await findProjectedXYNames(datasources, variable, dimensions))) {
-    return null;
-  }
-
-  // Other projections reuse the regular renderer's coarse mesh + data texture
-  // and are reprojected with proj4 there. Polar stereographic stays
-  // curvilinear because a subsampled mesh cell must not span the pole.
-  const crsWkt = await getCRSWkt(datasources, variable);
-  if (crsWkt && isPolarStereographicCRS(crsWkt)) {
-    return GRID_TYPES.CURVILINEAR;
-  }
-  return GRID_TYPES.REGULAR;
+  return (await findProjectedXYNames(datasources, variable, dimensions))
+    ? await projectedGridType(datasources, variable)
+    : null;
 }
 
 // Attempt to determine grid type from CRS information
@@ -266,39 +267,15 @@ async function determineGridTypeFromZarrConvention(
   return null;
 }
 
-// GeoZarr: the `spatial` and `proj` conventions on the array or inherited
-// from its parent group describe a projected regular grid.
+// GeoZarr: the `spatial` and `proj` conventions together describe a projected
+// grid.
 async function determineGridTypeFromGeoZarr(
   datasources: TSources,
   varnameSelector: string
 ): Promise<T_GRID_TYPES | null> {
-  let attrs: Record<string, unknown>;
-  try {
-    const [array, group] = await Promise.all([
-      ZarrDataManager.getVariableInfo(
-        ZarrDataManager.getDatasetSource(datasources, varnameSelector),
-        varnameSelector,
-        datasources.zarr_format
-      ),
-      ZarrDataManager.getParentGroup(
-        datasources,
-        varnameSelector,
-        datasources.zarr_format
-      ),
-    ]);
-    attrs = { ...group.attrs, ...array.attrs };
-  } catch {
-    // Without readable metadata the other checks decide.
-    return null;
-  }
-  if (!isGeoZarrAttrs(attrs)) {
-    return null;
-  }
-  // As for projected x/y grids: polar stereographic stays curvilinear.
-  const crsWkt = await getCRSWkt(datasources, varnameSelector);
-  return crsWkt && isPolarStereographicCRS(crsWkt)
-    ? GRID_TYPES.CURVILINEAR
-    : GRID_TYPES.REGULAR;
+  return (await loadGeoZarrGrid(datasources, varnameSelector))?.hasCRS
+    ? await projectedGridType(datasources, varnameSelector)
+    : null;
 }
 
 // Determine grid type from lat/lon data analysis

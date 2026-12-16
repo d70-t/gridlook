@@ -6,8 +6,8 @@ import {
   projectGridToLonLat,
   type TProjectedGridCoordinates,
 } from "./crsInverse.ts";
-import { lookupCRS } from "./crsLookup.ts";
-import { geoZarrAxes, geoZarrXYNames } from "./geoZarr.ts";
+import { lookupBuiltInCRS, lookupCRS } from "./crsLookup.ts";
+import { geoZarrAxes, geoZarrXYNames, loadGeoZarrGrid } from "./geoZarr.ts";
 import { expandLonMajorCells } from "./irregularGridHelpers.ts";
 import { currentLevel } from "./levels.ts";
 import { getProjectedGrid } from "./projectedGridCache.ts";
@@ -63,17 +63,6 @@ const LengthUnit = {
 // Idealized domains (e.g. LES) have Cartesian x/y without any georeference.
 // They are drawn true to scale with their x/y origin at 0°N 0°E.
 export const DEFAULT_ANCHOR_CRS = "+proj=aeqd +lat_0=0 +lon_0=0 +datum=WGS84";
-
-const CrsWktAttributeName = {
-  CRS_WKT: "crs_wkt",
-  PROJ4_PARAMS: "proj4_params",
-  PROJ_PARAMS: "proj_params",
-  SPATIAL_REF: "spatial_ref",
-  PROJECTION: "projection",
-} as const;
-
-type TCrsWktAttributeName =
-  (typeof CrsWktAttributeName)[keyof typeof CrsWktAttributeName];
 
 export function isWebMercatorCRS(crsWkt: string): boolean {
   try {
@@ -152,24 +141,6 @@ export function projectedAxisCoordinatesToLonLat(
     longitudes: new Float32Array(x),
     latitudes: new Float32Array(y),
   };
-}
-
-function getStringAttribute(
-  attrs: zarr.Attributes,
-  name: TCrsWktAttributeName
-) {
-  const value = attrs[name];
-  return typeof value === "string" ? value : null;
-}
-
-function getWktFromAttrs(attrs: zarr.Attributes) {
-  return (
-    getStringAttribute(attrs, CrsWktAttributeName.CRS_WKT) ??
-    getStringAttribute(attrs, CrsWktAttributeName.PROJ4_PARAMS) ??
-    getStringAttribute(attrs, CrsWktAttributeName.PROJ_PARAMS) ??
-    getStringAttribute(attrs, CrsWktAttributeName.SPATIAL_REF) ??
-    getStringAttribute(attrs, CrsWktAttributeName.PROJECTION)
-  );
 }
 
 export function getRotatedPoleCRS(attrs: zarr.Attributes) {
@@ -253,9 +224,8 @@ function getPolarStereographicCRS(attrs: zarr.Attributes) {
   return `+proj=stere +lat_0=${latitude} +lon_0=${longitude} ${scale} +x_0=${falseEasting} +y_0=${falseNorthing} ${getEarthShape(attrs)}`;
 }
 
-export function getCRSFromAttrs(attrs: zarr.Attributes) {
+function getGridMappingCRS(attrs: zarr.Attributes) {
   return (
-    getWktFromAttrs(attrs) ??
     getRotatedPoleCRS(attrs) ??
     getLambertAzimuthalEqualAreaCRS(attrs) ??
     getPolarStereographicCRS(attrs) ??
@@ -265,19 +235,17 @@ export function getCRSFromAttrs(attrs: zarr.Attributes) {
 
 // A WKT/PROJ string or EPSG code first, then a CF grid mapping.
 async function resolveCRS(attrs: zarr.Attributes) {
-  return (await lookupCRS(attrs)) ?? getCRSFromAttrs(attrs);
+  return (await lookupCRS(attrs)) ?? getGridMappingCRS(attrs);
 }
 
-async function getGroupCRSWkt(datasources: TSources, variable: string) {
-  const group = await ZarrDataManager.getDatasetGroup(
-    ZarrDataManager.getDatasetSource(datasources, variable)
-  );
-  return await resolveCRS(group.attrs);
+/** `resolveCRS` for callers that cannot wait for the EPSG database. */
+export function getCRSFromAttrs(attrs: zarr.Attributes) {
+  return lookupBuiltInCRS(attrs) ?? getGridMappingCRS(attrs);
 }
 
 /**
  * The CRS of a variable: from its CRS variable, its own attributes (GeoZarr
- * `proj:*`), or the dataset group's, in this order.
+ * `proj:*`), its parent group's, or the dataset group's, in this order.
  */
 export async function getCRSWkt(
   datasources: TSources,
@@ -287,6 +255,16 @@ export async function getCRSWkt(
     () => ZarrDataManager.getCRSInfo(datasources, variable),
     () =>
       ZarrDataManager.getVariableInfoByDatasetSources(datasources, variable),
+    () =>
+      ZarrDataManager.getParentGroup(
+        datasources,
+        variable,
+        datasources.zarr_format
+      ),
+    () =>
+      ZarrDataManager.getDatasetGroup(
+        ZarrDataManager.getDatasetSource(datasources, variable)
+      ),
   ];
   for (const source of sources) {
     try {
@@ -298,11 +276,7 @@ export async function getCRSWkt(
       // Fall through to the next source.
     }
   }
-  try {
-    return await getGroupCRSWkt(datasources, variable);
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 function createFloat32Chunk(
@@ -440,10 +414,8 @@ export async function findProjectedXYNames(
   variable: string,
   dimensions: string[]
 ) {
-  const geoZarr = geoZarrXYNames(
-    (await getGeoZarrAttrs(datasources, variable).catch(() => null))?.attrs ??
-      {}
-  );
+  const grid = await loadGeoZarrGrid(datasources, variable);
+  const geoZarr = grid && geoZarrXYNames(grid);
   if (
     geoZarr &&
     dimensions.includes(geoZarr.xName) &&
@@ -529,27 +501,6 @@ export async function hasTrailingProjectedXYDimensions(
   return names?.xName === xName && names.yName === yName;
 }
 
-// The attributes of a variable with those inherited from its parent group,
-// where GeoZarr conventions may be declared.
-async function getGeoZarrAttrs(datasources: TSources, variable: string) {
-  const [array, group] = await Promise.all([
-    ZarrDataManager.getVariableInfoByDatasetSources(datasources, variable),
-    ZarrDataManager.getParentGroup(
-      datasources,
-      variable,
-      datasources.zarr_format
-    ),
-  ]);
-  return { attrs: { ...group.attrs, ...array.attrs }, shape: array.shape };
-}
-
-// GeoZarr arrays may carry a `spatial:transform` instead of coordinate
-// arrays.
-async function loadGeoZarrAxes(datasources: TSources, variable: string) {
-  const { attrs, shape } = await getGeoZarrAttrs(datasources, variable);
-  return geoZarrAxes(attrs, shape);
-}
-
 export async function loadGridAxes(
   datasources: TSources,
   variable: string,
@@ -558,9 +509,11 @@ export async function loadGridAxes(
   try {
     return await loadCoordinateAxes(datasources, variable, dimensions);
   } catch (error) {
+    // GeoZarr arrays may carry a `spatial:transform` instead of coordinates.
     // ponytail: a transform also stands in for coordinates that exist but
     // are not one-dimensional.
-    const axes = await loadGeoZarrAxes(datasources, variable);
+    const grid = await loadGeoZarrGrid(datasources, variable);
+    const axes = grid && geoZarrAxes(grid);
     if (!axes) {
       throw error;
     }
