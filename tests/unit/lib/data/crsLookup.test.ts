@@ -14,10 +14,9 @@ const AttributeName = {
   SPATIAL_REF: "spatial_ref",
 } as const;
 
-vi.mock("@developmentseed/epsg/all", () => ({
-  default: vi.fn(async () => new Map([[25832, ETRS89_UTM32]])),
+vi.mock("@/lib/data/epsgDatabase.ts", () => ({
+  loadEPSGDatabase: vi.fn(async () => new Map([[25832, ETRS89_UTM32]])),
 }));
-vi.mock("@developmentseed/epsg/all.csv.gz?url", () => ({ default: "" }));
 
 it("passes a WKT string through", async () => {
   expect(await lookupCRS({ [AttributeName.CRS_WKT]: ETRS89_UTM32 })).toBe(

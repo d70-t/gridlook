@@ -1,6 +1,6 @@
-import loadEPSG from "@developmentseed/epsg/all";
-import epsgDatabaseUrl from "@developmentseed/epsg/all.csv.gz?url";
 import proj4 from "proj4";
+
+import { loadEPSGDatabase } from "./epsgDatabase.ts";
 
 // Attributes naming a CRS, in the order they are read: CF/GDAL WKT or PROJ
 // strings, the GeoZarr `proj` convention, then the loosely used `projection`.
@@ -76,9 +76,7 @@ function builtInCRS(code: number) {
  * defines it, else the WKT of the EPSG database, null for unknown codes.
  */
 async function resolveEpsgCode(code: number): Promise<string | null> {
-  return (
-    builtInCRS(code) ?? (await loadEPSG(epsgDatabaseUrl)).get(code) ?? null
-  );
+  return builtInCRS(code) ?? (await loadEPSGDatabase()).get(code) ?? null;
 }
 
 /**
