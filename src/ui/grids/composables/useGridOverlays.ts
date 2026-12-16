@@ -143,6 +143,7 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
   // layers that could not be read, with the mask mode they failed in, so each
   // is reported once
   const failedTextureLayers = new Map<string, TLandSeaMaskMode | undefined>();
+  let disposed = false;
   const geoJsonLayerGroups = new Map<string, THREE.Group>();
   let textureLayersUpdating = false;
   let textureLayersDirty = false;
@@ -407,8 +408,11 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
   }
 
   async function getLayerTexture(entry: TLayerEntry) {
+    // Read once: it can change while the texture loads, and the cache has to
+    // name the mask the texture was made with.
+    const { maskMode } = entry;
     const cached = textureCache.get(entry.id);
-    if (cached && cached.maskMode === entry.maskMode) {
+    if (cached && cached.maskMode === maskMode) {
       return cached.layerTexture;
     }
     cached?.layerTexture.texture.dispose();
@@ -419,11 +423,18 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     }
     const layerTexture = await createImageLayerTexture(
       stored.blob,
-      entry.maskMode,
+      maskMode,
       stored.name
     );
-    textureCache.set(entry.id, { maskMode: entry.maskMode, layerTexture });
+    textureCache.set(entry.id, { maskMode, layerTexture });
     return layerTexture;
+  }
+
+  function disposeTextureCache() {
+    for (const { layerTexture } of textureCache.values()) {
+      layerTexture.texture.dispose();
+    }
+    textureCache.clear();
   }
 
   // Removes the mesh but keeps the cached texture (disposed separately).
@@ -481,6 +492,10 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     try {
       const layerTexture = await getLayerTexture(entry);
       if (!layerTexture) {
+        return undefined;
+      }
+      if (disposed) {
+        disposeTextureCache();
         return undefined;
       }
       const mesh = createEquirectLayerMesh(
@@ -874,6 +889,7 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
   );
 
   onScopeDispose(() => {
+    disposed = true;
     removeBasemapMesh();
     basemap?.dispose();
     basemap = undefined;
@@ -882,6 +898,10 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     for (const id of [...geoJsonLayerGroups.keys()]) {
       removeGeoJsonLayerGroup(id);
     }
+    for (const id of [...textureLayerMeshes.keys()]) {
+      removeTextureLayerMesh(id);
+    }
+    disposeTextureCache();
   });
 
   async function updateOverlayProjectionUniforms(forceRebuild = false) {
