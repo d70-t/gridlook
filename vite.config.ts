@@ -57,7 +57,8 @@ export default defineConfig({
   // Safari can't parse them yet.
   oxc: { target: "es2022" },
   optimizeDeps: {
-    exclude: ["@earthyscience/netcdf4-wasm"],
+    // Both locate their WASM file relative to their own module.
+    exclude: ["@earthyscience/netcdf4-wasm", "dggal"],
   },
   worker: {
     format: "es",

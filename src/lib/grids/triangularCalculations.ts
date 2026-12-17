@@ -17,6 +17,9 @@ export type TTriangularGrid = {
   dataIndices?: Uint32Array;
   latitudes: Float64Array;
   longitudes: Float64Array;
+  // IGEO7 only: the level drawn, and the cell each data value is averaged into
+  level?: number;
+  valueCells?: Uint32Array;
 };
 
 function getVertex(
@@ -43,7 +46,7 @@ function writeVertex(
   vertices[offset + 2] = vertex[2];
 }
 
-function writeTriangle(
+export function writeTriangle(
   vertices: Float32Array,
   triangleIndex: number,
   vertex0: [number, number, number],

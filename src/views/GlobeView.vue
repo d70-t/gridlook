@@ -249,6 +249,7 @@ const currentGlobeComponent = computed(() => {
     [GRID_TYPES.REGULAR]: GridRegular,
     [GRID_TYPES.REGULAR_ROTATED]: GridRegular,
     [GRID_TYPES.TRIANGULAR]: GridTriangular,
+    [GRID_TYPES.IGEO7]: GridTriangular,
     [GRID_TYPES.GAUSSIAN_REDUCED]: GridGaussianReduced,
     [GRID_TYPES.IRREGULAR]: GridIrregular,
     [GRID_TYPES.IRREGULAR_DELAUNAY]: GridIrregularDelaunay,

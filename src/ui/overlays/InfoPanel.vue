@@ -359,6 +359,7 @@ async function getLatLonInfo(
 ) {
   if (
     props.gridType === GRID_TYPES.TRIANGULAR ||
+    props.gridType === GRID_TYPES.IGEO7 ||
     props.gridType === GRID_TYPES.HEALPIX
   ) {
     return;
