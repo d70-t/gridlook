@@ -202,20 +202,26 @@ it.each([
   }
 );
 
-it("returns healpix from DGGS zarr convention metadata", async () => {
+it.each([
+  { name: "healpix", expectedGridType: GRID_TYPES.HEALPIX },
+  { name: "igeo7", expectedGridType: GRID_TYPES.IGEO7 },
+  { name: "h3", expectedGridType: GRID_TYPES.ERROR },
+])("returns $expectedGridType for the DGGS $name", async (testCase) => {
   const sources = createSources();
   vi.mocked(ZarrDataManager.getParentGroup).mockResolvedValue(
     createGroup({
       [ZarrMetadataAttributeName.ZARR_CONVENTIONS]: ["dggs"],
       [ZarrMetadataAttributeName.DGGS]: {
-        name: "healpix",
+        name: testCase.name,
         [ZarrMetadataAttributeName.REFINEMENT_LEVEL]: 1,
         coordinate: null,
       },
     })
   );
 
-  await expect(detectGridType(sources)).resolves.toBe(GRID_TYPES.HEALPIX);
+  await expect(detectGridType(sources)).resolves.toBe(
+    testCase.expectedGridType
+  );
 });
 
 it.each([[["time", "lat", "lon"]], [["time", "lat"]]])(

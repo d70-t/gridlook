@@ -5,6 +5,7 @@ import {
 import { GridGeometryWorkerMessageType } from "./gridGeometryWorkerProtocol.ts";
 import {
   TriangularWorkerOperation,
+  type TIgeo7GeometryWorkerRequest,
   type TTriangularGeometryWorkerRequest,
   type TTriangularWorkerBatch,
   type TTriangularWorkerMetadata,
@@ -63,6 +64,30 @@ export function buildTriangularGeometry(
       ],
     };
   }, callbacks);
+}
+
+export function buildIgeo7Geometry(
+  request: Omit<
+    TIgeo7GeometryWorkerRequest,
+    "requestId" | "type" | "operation"
+  >,
+  callbacks: {
+    onMetadata: (metadata: TTriangularWorkerMetadata) => void;
+    onBatch: (batch: TTriangularWorkerBatch) => void;
+  }
+) {
+  return client.build(
+    (requestId) => ({
+      message: {
+        ...request,
+        requestId,
+        type: GridGeometryWorkerMessageType.BUILD,
+        operation: TriangularWorkerOperation.IGEO7_GEOMETRY,
+      },
+      transfer: [],
+    }),
+    callbacks
+  );
 }
 
 export function buildTriangularData(

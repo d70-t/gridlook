@@ -11,6 +11,7 @@ import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
 import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
+import { DGGS_NAMES } from "@/lib/data/gridTypeDetector.ts";
 import { currentLevel } from "@/lib/data/levels.ts";
 import {
   getTriangularMesh,
@@ -31,8 +32,13 @@ import type {
   TGridDataValueBatch,
   TGridPositionBatch,
 } from "@/lib/grids/gridWorkerTypes.ts";
+import {
+  assertSupportedIgeo7,
+  type TIgeo7CellIds,
+} from "@/lib/grids/igeo7Calculations.ts";
 import { createSerializedGeoSampleIndex } from "@/lib/grids/serializedGeoSampleIndex.ts";
 import {
+  buildIgeo7Geometry,
   buildTriangularData,
   buildTriangularGeometry,
   terminateTriangularWorker,
@@ -43,15 +49,21 @@ import {
   updateProjectionMeshes,
 } from "@/lib/projection/projectionEdgeQuality.ts";
 import { makeInvertableGpuMeshMaterial } from "@/lib/shaders/gridShaders.ts";
-import type { TDimensionRange, TSources } from "@/lib/types/GlobeTypes.ts";
+import type {
+  TDimensionRange,
+  TSources,
+  TZarrDggsMetadata,
+} from "@/lib/types/GlobeTypes.ts";
 import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
+import { useToast } from "@/ui/common/useToast.ts";
 
 const props = defineProps<{ datasources?: TSources }>();
 
 const store = useGlobeControlStore();
 const { logError } = useLog();
+const { addToast } = useToast();
 const { dimSlidersValues, varnameSelector, colormap, invertColormap, varinfo } =
   storeToRefs(store);
 const urlParameterStore = useUrlParameterStore();
@@ -254,27 +266,61 @@ async function fetchGridGeometry() {
   };
 }
 
+async function fetchIgeo7Cells(metadata: TZarrDggsMetadata) {
+  assertSupportedIgeo7(metadata);
+  if (!metadata.coordinate) {
+    throw new Error("The IGEO7 grid has no cell id coordinate.");
+  }
+  return {
+    cellIds: (await fetchGridArray(metadata.coordinate)) as TIgeo7CellIds,
+    level: metadata.refinement_level,
+    compression: metadata.compression,
+  };
+}
+
 async function fetchGrid() {
   try {
-    const geometry = await fetchGridGeometry();
+    const dggs = await ZarrDataManager.getDggsMetadata(
+      props.datasources!,
+      varnameSelector.value
+    );
+    const geometry =
+      dggs?.name === DGGS_NAMES.IGEO7
+        ? await fetchIgeo7Cells(dggs)
+        : await fetchGridGeometry();
     cleanupMeshes();
     const helper = projectionHelper.value;
-    await buildTriangularGeometry(
-      {
-        ...geometry,
-        batchSize: BATCH_SIZE,
-        projectionType: helper.type,
-        projectionCenter: { lat: helper.center.lat, lon: helper.center.lon },
+    const options = {
+      batchSize: BATCH_SIZE,
+      projectionType: helper.type,
+      projectionCenter: { lat: helper.center.lat, lon: helper.center.lon },
+    };
+    const callbacks = {
+      onMetadata: () => undefined,
+      onBatch: (batch: TGridPositionBatch | TGridDataValueBatch) => {
+        if ("positionValues" in batch) {
+          updateGeometryBatch(batch);
+        }
       },
-      {
-        onMetadata: () => undefined,
-        onBatch: (batch) => {
-          if ("positionValues" in batch) {
-            updateGeometryBatch(batch);
-          }
-        },
-      }
-    );
+    };
+    if ("cellIds" in geometry) {
+      await buildIgeo7Geometry(
+        { ...geometry, ...options },
+        {
+          ...callbacks,
+          onMetadata: ({ level }) => {
+            if (level !== geometry.level) {
+              addToast("Grid shown at a coarser level", {
+                detail: `Level ${geometry.level} has too many cells to display. Values are averaged to level ${level}.`,
+                duration: 8000,
+              });
+            }
+          },
+        }
+      );
+    } else {
+      await buildTriangularGeometry({ ...geometry, ...options }, callbacks);
+    }
     updateMeshProjectionUniforms();
     fitCameraToDataset(meshes);
     redraw();

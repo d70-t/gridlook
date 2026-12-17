@@ -1,6 +1,11 @@
 /// <reference lib="webworker" />
 
 import {
+  averageCells,
+  buildIgeo7Grid,
+  getIgeo7Cells,
+} from "./igeo7Calculations.ts";
+import {
   buildTriangularDataBatch,
   buildTriangularGeometryBatch,
   buildTriangularGrid,
@@ -10,6 +15,7 @@ import {
 } from "./triangularCalculations.ts";
 import {
   TriangularWorkerOperation,
+  type TIgeo7GeometryWorkerRequest,
   type TTriangularDataWorkerRequest,
   type TTriangularGeometryWorkerRequest,
   type TTriangularWorkerRequest,
@@ -43,14 +49,26 @@ function postDone(requestId: number) {
   });
 }
 
-function buildGeometry(request: TTriangularGeometryWorkerRequest) {
-  cachedGrid = buildTriangularGrid(
+function buildGrid(
+  request: TTriangularGeometryWorkerRequest | TIgeo7GeometryWorkerRequest
+) {
+  if (request.operation === TriangularWorkerOperation.IGEO7_GEOMETRY) {
+    const { cellIds, level, compression } = request;
+    return buildIgeo7Grid(getIgeo7Cells(cellIds, level, compression));
+  }
+  return buildTriangularGrid(
     request.vertexOfCell,
     request.vertexX,
     request.vertexY,
     request.vertexZ,
     request.nodeData
   );
+}
+
+async function buildGeometry(
+  request: TTriangularGeometryWorkerRequest | TIgeo7GeometryWorkerRequest
+) {
+  cachedGrid = await buildGrid(request);
   const triangleCount = cachedGrid.vertices.length / 9;
   const totalBatches = getTriangularBatchCount(
     triangleCount,
@@ -59,7 +77,11 @@ function buildGeometry(request: TTriangularGeometryWorkerRequest) {
   postResponse({
     requestId: request.requestId,
     type: GridGeometryWorkerMessageType.METADATA,
-    metadata: { operation: request.operation, totalBatches },
+    metadata: {
+      operation: request.operation,
+      totalBatches,
+      level: cachedGrid.level,
+    },
   });
   postGridGeometryHoverIndex(
     workerScope,
@@ -93,10 +115,11 @@ function buildData(request: TTriangularDataWorkerRequest) {
   if (!cachedGrid) {
     throw new Error("Triangular grid geometry has not been built.");
   }
-  const hoverIndexData = buildTriangularHoverIndexData(
-    cachedGrid,
-    request.data
-  );
+  const { valueCells, latitudes } = cachedGrid;
+  const data = valueCells
+    ? averageCells(request.data, valueCells, latitudes.length)
+    : request.data;
+  const hoverIndexData = buildTriangularHoverIndexData(cachedGrid, data);
   const totalBatches = getTriangularBatchCount(
     cachedGrid.vertices.length / 9,
     request.batchSize
@@ -112,7 +135,7 @@ function buildData(request: TTriangularDataWorkerRequest) {
       workerScope,
       request.requestId,
       buildTriangularDataBatch(
-        request.data,
+        data,
         batchIndex,
         request.batchSize,
         cachedGrid.dataIndices
@@ -122,12 +145,14 @@ function buildData(request: TTriangularDataWorkerRequest) {
   postDone(request.requestId);
 }
 
-workerScope.onmessage = (event: MessageEvent<TTriangularWorkerRequest>) => {
+workerScope.onmessage = async (
+  event: MessageEvent<TTriangularWorkerRequest>
+) => {
   try {
-    if (event.data.operation === TriangularWorkerOperation.GEOMETRY) {
-      buildGeometry(event.data);
-    } else {
+    if (event.data.operation === TriangularWorkerOperation.DATA) {
       buildData(event.data);
+    } else {
+      await buildGeometry(event.data);
     }
   } catch (error) {
     postResponse({

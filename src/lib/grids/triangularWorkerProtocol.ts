@@ -3,14 +3,17 @@ import type {
   TGridDataValueBatch,
   TGridPositionBatch,
 } from "./gridWorkerTypes.ts";
+import type { TIgeo7CellIds } from "./igeo7Calculations.ts";
 
 import type {
   TProjectionCenter,
   TProjectionType,
 } from "@/lib/projection/projectionUtils.ts";
+import type { TZarrDggsMetadata } from "@/lib/types/GlobeTypes.ts";
 
 export const TriangularWorkerOperation = {
   GEOMETRY: "geometry",
+  IGEO7_GEOMETRY: "igeo7_geometry",
   DATA: "data",
 } as const;
 
@@ -31,6 +34,18 @@ export type TTriangularGeometryWorkerRequest = {
   projectionCenter: TProjectionCenter;
 };
 
+export type TIgeo7GeometryWorkerRequest = {
+  requestId: number;
+  type: "build";
+  operation: typeof TriangularWorkerOperation.IGEO7_GEOMETRY;
+  cellIds: TIgeo7CellIds;
+  level: number;
+  compression: TZarrDggsMetadata["compression"];
+  batchSize: number;
+  projectionType: TProjectionType;
+  projectionCenter: TProjectionCenter;
+};
+
 export type TTriangularDataWorkerRequest = {
   requestId: number;
   type: "build";
@@ -40,13 +55,16 @@ export type TTriangularDataWorkerRequest = {
 };
 
 export type TTriangularWorkerRequest =
-  TTriangularGeometryWorkerRequest | TTriangularDataWorkerRequest;
+  | TTriangularGeometryWorkerRequest
+  | TIgeo7GeometryWorkerRequest
+  | TTriangularDataWorkerRequest;
 
 export type TTriangularWorkerBatch = TGridPositionBatch | TGridDataValueBatch;
 
 export type TTriangularWorkerMetadata = {
   operation: TTriangularWorkerOperation;
   totalBatches: number;
+  level?: number;
 };
 
 export type TTriangularWorkerResponse = TGridGeometryWorkerResponse<

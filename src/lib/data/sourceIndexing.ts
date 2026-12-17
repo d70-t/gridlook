@@ -107,6 +107,7 @@ function isValidVariable(
     "latitude",
     "longitude",
     "cell_ids",
+    "cell_id_ranges",
   ] as const;
 
   const shape = variable.shape;

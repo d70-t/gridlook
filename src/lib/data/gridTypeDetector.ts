@@ -21,11 +21,18 @@ export const GRID_TYPES = {
   HEALPIX: "healpix",
   REGULAR_ROTATED: "regular_rotated",
   TRIANGULAR: "triangular",
+  IGEO7: "igeo7",
   GAUSSIAN_REDUCED: "gaussian_reduced",
   IRREGULAR: "irregular",
   IRREGULAR_DELAUNAY: "irregular_delaunay",
   CURVILINEAR: "curvilinear",
   ERROR: "error",
+} as const;
+
+/** `name` of the supported grids of the dggs zarr convention. */
+export const DGGS_NAMES = {
+  HEALPIX: "healpix",
+  IGEO7: "igeo7",
 } as const;
 
 export type T_GRID_TYPES = (typeof GRID_TYPES)[keyof typeof GRID_TYPES];
@@ -234,12 +241,15 @@ async function determineGridTypeFromCRS(
 function determineGridTypeFromDGGSZarrConvention(
   metadata: TZarrDggsMetadata
 ): T_GRID_TYPES | null {
-  if (metadata["name"] !== "healpix") {
-    // unsupported DGGS, for now
-    return GRID_TYPES.ERROR;
+  switch (metadata["name"]) {
+    case DGGS_NAMES.HEALPIX:
+      return GRID_TYPES.HEALPIX;
+    case DGGS_NAMES.IGEO7:
+      return GRID_TYPES.IGEO7;
+    default:
+      // unsupported DGGS, for now
+      return GRID_TYPES.ERROR;
   }
-
-  return GRID_TYPES.HEALPIX;
 }
 
 async function determineGridTypeFromZarrConvention(
