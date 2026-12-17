@@ -1114,7 +1114,7 @@ function toLonMajorCells(coordinates: TLatLonData, dimensions: string[]) {
     coordinates.longitudes?.shape.length !== 1 ||
     latitudeIndex === -1 ||
     longitudeIndex === -1 ||
-    longitudeIndex > latitudeIndex
+    longitudeIndex >= latitudeIndex
   ) {
     return coordinates;
   }

@@ -79,6 +79,19 @@ const ARRAYS: Record<string, TMockArray> = {
     shape: [2],
     values: [-28.375, 18.155],
   },
+  // One lat/lon pair per cell on a shared dimension (CMIP7 ICON ocean output).
+  latitude: {
+    attrs: { [AttributeName.STANDARD_NAME]: "latitude" },
+    dimensionNames: ["i"],
+    shape: [3],
+    values: [72, -10, 5],
+  },
+  longitude: {
+    attrs: { [AttributeName.STANDARD_NAME]: "longitude" },
+    dimensionNames: ["i"],
+    shape: [3],
+    values: [73, 20, -30],
+  },
   time: {
     attrs: { [AttributeName.STANDARD_NAME]: "time" },
     shape: [6],
@@ -191,4 +204,23 @@ it("reprojects rlat/rlon found via the dimension names (no coordinates attribute
     expect(longitudes[index]).toBeCloseTo(lon, 3);
     expect(latitudes[index]).toBeCloseTo(lat, 3);
   });
+});
+
+it("keeps lat/lon sharing one dimension as one pair per cell", async () => {
+  mockDataset(["time", "lev", "i"]);
+  const datavar = {
+    attrs: { coordinates: "latitude longitude" },
+    dimensionNames: ["time", "lev", "i"],
+  } as unknown as zarr.Array<zarr.DataType, zarr.AsyncReadable>;
+
+  const result = await getIrregularLatLonData("thetao", datavar, SOURCES);
+
+  expect(result.latitudes.shape).toEqual([3]);
+  expect(result.longitudes!.shape).toEqual([3]);
+  expect(Array.from(result.latitudes.data as Float32Array)).toEqual([
+    72, -10, 5,
+  ]);
+  expect(Array.from(result.longitudes!.data as Float32Array)).toEqual([
+    73, 20, -30,
+  ]);
 });
