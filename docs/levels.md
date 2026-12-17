@@ -27,10 +27,11 @@ behave as before.
     another level, so the resolution comes from the level's grid (below). An
     asset that is an array and not a group is not a level.
   - GeoZarr: `multiscales[0].tile_matrix_limits` keyed by tile matrix (child
-    group) id, or the `tileMatrices` of an inline `tile_matrix_set`. A tile
-    matrix's `cellSize` is its resolution (degrees for a CRS84/EPSG:4326 set,
-    the CRS unit, taken as metres, otherwise); with the `WebMercatorQuad` tile
-    matrix set it follows from the zoom. Levels are sorted finest first.
+    group) id, or the `tileMatrices` of an inline OGC `tile_matrix_set`. A
+    tile matrix's `cellSize` is its resolution (degrees for a CRS84/EPSG:4326
+    set, named by id or URI; the CRS unit, taken as metres, otherwise); with
+    the well-known `WebMercatorQuad` or `WorldCRS84Quad` set named instead it
+    follows from the zoom. Levels are sorted finest first.
 - **Grid metadata.** A level whose attributes do not state a resolution gets
   one from its grid where possible: the HEALPix `nside` (from the CRS
   variable's `healpix_nside`, the level group's DGGS `refinement_level`, or a

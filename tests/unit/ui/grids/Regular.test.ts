@@ -10,7 +10,7 @@ const { beforeMount, scene, logError, grid, setHoverLookupFromIndex } =
     beforeMount: [] as (() => Promise<void>)[],
     scene: { current: undefined as THREE.Scene | undefined },
     logError: vi.fn(),
-    grid: { rotated: false },
+    grid: { rotated: false, projected: false },
     setHoverLookupFromIndex: vi.fn(),
   }));
 
@@ -52,9 +52,11 @@ vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
     getDimensionNames: async () =>
-      grid.rotated
-        ? ["time", "rlat", "rlon"]
-        : ["time", "latitude", "longitude"],
+      grid.projected
+        ? ["time", "y", "x"]
+        : grid.rotated
+          ? ["time", "rlat", "rlon"]
+          : ["time", "latitude", "longitude"],
     resolveVariablePath: (_variable: string, dimension: string) => dimension,
     getVariableInfo: async (_source: unknown, dimension: string) => ({
       shape: [2],
@@ -63,21 +65,28 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     }),
     getVariableDataFromArray: async ({ dimension }: { dimension: string }) => ({
       data: new Float32Array(
-        grid.rotated
-          ? dimension === "rlat"
-            ? [-23.375, 21.835]
-            : [-28.375, 18.155]
-          : dimension === "latitude"
-            ? [20.25, 20]
-            : [-80, -79.75]
+        grid.projected
+          ? // 0.1 m cells at a UTM northing: both round to one float32.
+            dimension === "y"
+            ? [5000000.15, 5000000.05]
+            : [500000.05, 500000.15]
+          : grid.rotated
+            ? dimension === "rlat"
+              ? [-23.375, 21.835]
+              : [-28.375, 18.155]
+            : dimension === "latitude"
+              ? [20.25, 20]
+              : [-80, -79.75]
       ),
     }),
     getCRSInfo: async () => ({
-      attrs: {
-        ["grid_mapping_name"]: "rotated_latitude_longitude",
-        ["grid_north_pole_latitude"]: "39.25",
-        ["grid_north_pole_longitude"]: "-162.0",
-      },
+      attrs: grid.projected
+        ? { ["crs_wkt"]: "+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs" }
+        : {
+            ["grid_mapping_name"]: "rotated_latitude_longitude",
+            ["grid_north_pole_latitude"]: "39.25",
+            ["grid_north_pole_longitude"]: "-162.0",
+          },
     }),
     getDatasetSource: (sources: TSources, variable: string) =>
       sources.levels[0].datasources[variable],
@@ -105,10 +114,16 @@ const { useGlobeControlStore } = await import("@/store/store.ts");
 const { default: Regular } = await import("@/ui/grids/Regular.vue");
 const source = { store: "regional.zarr", dataset: "" };
 
-it.each([false, true])(
-  "renders a regional scalar frame (rotated: %s) when its bounds update the colormap",
-  async (rotated) => {
-    grid.rotated = rotated;
+it.each([
+  { rotated: false, projected: false },
+  { rotated: true, projected: false },
+  // Projected axes whose neighbouring cells are equal as float32 keep one
+  // coordinate per data cell.
+  { rotated: false, projected: true },
+])(
+  "renders a regional scalar frame ($rotated, $projected) when its bounds update the colormap",
+  async ({ rotated, projected }) => {
+    Object.assign(grid, { rotated, projected });
     beforeMount.length = 0;
     logError.mockClear();
     setActivePinia(createPinia());

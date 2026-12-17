@@ -9,6 +9,7 @@ import {
   isLongitudeName,
   isPolarStereographicCRS,
 } from "./coordinateVariables.ts";
+import { loadGeoZarrGrid } from "./geoZarr.ts";
 import { currentLevel } from "./levels.ts";
 import { getTriangularMesh } from "./triangularMesh.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
@@ -185,24 +186,25 @@ async function checkRegularGridFromDimensions(
   return multiDimensional.includes(true) ? null : GRID_TYPES.REGULAR;
 }
 
+// Projected grids reuse the regular renderer's coarse mesh + data texture and
+// are reprojected with proj4 there. Polar stereographic stays curvilinear
+// because a subsampled mesh cell must not span the pole.
+async function projectedGridType(datasources: TSources, variable: string) {
+  const crsWkt = await getCRSWkt(datasources, variable);
+  return crsWkt && isPolarStereographicCRS(crsWkt)
+    ? GRID_TYPES.CURVILINEAR
+    : GRID_TYPES.REGULAR;
+}
+
 // Check if grid uses projected x/y coordinates (e.g. EPSG:3857 with spatial_ref)
 async function determineProjectedXYGridType(
   datasources: TSources,
   variable: string,
   dimensions: string[]
 ): Promise<T_GRID_TYPES | null> {
-  if (!(await findProjectedXYNames(datasources, variable, dimensions))) {
-    return null;
-  }
-
-  // Other projections reuse the regular renderer's coarse mesh + data texture
-  // and are reprojected with proj4 there. Polar stereographic stays
-  // curvilinear because a subsampled mesh cell must not span the pole.
-  const crsWkt = await getCRSWkt(datasources, variable);
-  if (crsWkt && isPolarStereographicCRS(crsWkt)) {
-    return GRID_TYPES.CURVILINEAR;
-  }
-  return GRID_TYPES.REGULAR;
+  return (await findProjectedXYNames(datasources, variable, dimensions))
+    ? await projectedGridType(datasources, variable)
+    : null;
 }
 
 // Attempt to determine grid type from CRS information
@@ -263,6 +265,22 @@ async function determineGridTypeFromZarrConvention(
   }
 
   return null;
+}
+
+// GeoZarr: the `spatial` and `proj` conventions together describe a projected
+// grid.
+async function determineGridTypeFromGeoZarr(
+  datasources: TSources,
+  varnameSelector: string
+): Promise<T_GRID_TYPES | null> {
+  if (!(await loadGeoZarrGrid(datasources, varnameSelector))?.hasCRS) {
+    return null;
+  }
+  // Without its CRS the other checks decide: lat/lon axes need none, and
+  // projected ones fail there.
+  return await projectedGridType(datasources, varnameSelector).catch(
+    () => null
+  );
 }
 
 // Determine grid type from lat/lon data analysis
@@ -341,6 +359,7 @@ export async function getGridType(
     determineGridTypeFromCRS,
     // zarr convention metadata
     determineGridTypeFromZarrConvention,
+    determineGridTypeFromGeoZarr,
     checkRegularGridFromDimensions,
     determineGridTypeFromData,
   ];
