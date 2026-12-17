@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.11.0](https://github.com/d70-t/gridlook/compare/v1.10.0...v1.11.0) (2026-12-17)
+
+
+### Features
+
+* **lib:** open GeoZarr stores that carry spatial and proj conventions ([1b18fb7](https://github.com/d70-t/gridlook/commit/1b18fb7ae6f1dd58cd536513a772b721b618e106))
+* **lib:** read well-known and inline OGC tile matrix sets for levels ([e4236b5](https://github.com/d70-t/gridlook/commit/e4236b58540e7707d5d962e881d675bf3128ced3))
+* **lib:** resolve EPSG codes and GeoZarr proj attributes to a CRS ([7fed019](https://github.com/d70-t/gridlook/commit/7fed019c380708ddbe7b8e56f0dc3dc8821750af))
+
+
+### Bug Fixes
+
+* **lib:** download the EPSG database again after a failed attempt ([c061f5e](https://github.com/d70-t/gridlook/commit/c061f5ebc6e737515bc17e00884dda7c5d021919))
+* **lib:** irregular grids work again ([1d63a44](https://github.com/d70-t/gridlook/commit/1d63a448f8337be1ea71df3e633e4dc0c2e51032))
+* **lib:** irregular grids work again ([c07020b](https://github.com/d70-t/gridlook/commit/c07020b3c1c0ff6f40a5da6dd0a2fd26539e12b4))
+* **lib:** name projected GeoZarr axes from spatial:dimensions ([7204817](https://github.com/d70-t/gridlook/commit/7204817e3b37e496b6f4b8a9be783512c20b52b7))
+* **lib:** report a CRS that cannot be looked up instead of drawing the grid without one ([806e41d](https://github.com/d70-t/gridlook/commit/806e41d6f385c6bad2c6f529b03ed35dc25f192e))
+* **ui:** keep every coordinate of a projected axis whose cells are equal as float32 ([91ea9fb](https://github.com/d70-t/gridlook/commit/91ea9fb8ccd187317cc83f0a32ea93fc6d118e8b))
+
 ## [1.10.0](https://github.com/d70-t/gridlook/compare/v1.9.0...v1.10.0) (2026-12-11)
 
 
