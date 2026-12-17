@@ -294,13 +294,17 @@ it("loads the view window of a large level over the whole coarsest level", async
   await wait(40);
   expect(fetched("fine")).toHaveLength(2);
   expect(fetched("coarse")).toHaveLength(1);
-  expect(hover().findNearest(15, 105)!.value).toBe(525 * 10000 + 525 + 1);
+  await vi.waitFor(() =>
+    expect(hover().findNearest(15, 105)?.value).toBe(525 * 10000 + 525 + 1)
+  );
 
   // the coarsest level itself is loaded whole, with nothing beneath it
   sources.selectedLevel = 1;
   await wait(40);
   expect(meshes().every((mesh) => mesh.renderOrder === 0)).toBe(true);
-  expect(hover().findNearest(-60, 200)!.value).toBe(-(1 * 10000 + 10 + 1));
+  await vi.waitFor(() =>
+    expect(hover().findNearest(-60, 200)?.value).toBe(-(1 * 10000 + 10 + 1))
+  );
   scope.stop();
 });
 

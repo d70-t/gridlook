@@ -31,6 +31,7 @@
   "dependencies": {
     "@developmentseed/epsg": "0.10.0",
     "@developmentseed/geozarr": "0.10.0",
+    "@developmentseed/raster-reproject": "0.10.0",
     "@earthyscience/netcdf4-wasm": "^0.4.0",
     "@eeholmes/zarrita-pcodec": "github:eeholmes/zarrita-pcodec",
     "@fortawesome/fontawesome-free": "^7.3.1",
