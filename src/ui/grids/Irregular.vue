@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { storeToRefs } from "pinia";
 import * as THREE from "three";
-import { computed, onBeforeMount, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from "vue";
 import * as zarr from "zarrita";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
@@ -27,6 +27,8 @@ import {
   terminateGridDataWorker,
 } from "@/lib/grids/gridDataWorkerClient.ts";
 import type { TGridPointBatch } from "@/lib/grids/gridWorkerTypes.ts";
+import type { TIrregularCoordinates } from "@/lib/grids/irregularSpacing.ts";
+import { getRelativeSpacing } from "@/lib/grids/irregularSpacingClient.ts";
 import {
   buildIrregularGrid,
   terminateIrregularWorker,
@@ -39,6 +41,7 @@ import {
 import type { TDimensionRange, TSources } from "@/lib/types/GlobeTypes.ts";
 import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
+import { useLog } from "@/ui/common/useLog.ts";
 
 const props = defineProps<{
   datasources?: TSources;
@@ -48,20 +51,18 @@ const store = useGlobeControlStore();
 const { dimSlidersValues, colormap, varnameSelector, invertColormap, varinfo } =
   storeToRefs(store);
 const urlParameterStore = useUrlParameterStore();
+const { logError } = useLog();
 const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
   storeToRefs(urlParameterStore);
 
 const estimatedSpacing = ref(0);
 const BATCH_SIZE = 500000;
 let points: THREE.Points[] = [];
-let magnitudeCoordinates:
-  | {
-      latitudes: Float32Array;
-      longitudes: Float32Array;
-      latitudeShape: number[];
-      longitudeShape: number[];
-    }
-  | undefined;
+let magnitudeCoordinates: TIrregularCoordinates | undefined;
+// Coordinates of the points on screen and their spacing, which is computed
+// once density scaling is used.
+let pointCoordinates: TIrregularCoordinates | undefined;
+let relativeSpacing: Float32Array | undefined;
 
 const {
   getScene,
@@ -90,6 +91,11 @@ const { setHoverLookupFromIndex, clearHoverLookup } =
 
 onColormapChange(() => updateColormap(points));
 onProjectionChange(updatePointsProjectionUniforms);
+watch([() => store.pointSizeScale, () => store.pointDensityScaling], () => {
+  // Rendering applies both in updateLOD.
+  redraw();
+  void updateRelativeSpacing();
+});
 
 function updatePointsProjectionUniforms() {
   const helper = projectionHelper.value;
@@ -195,6 +201,7 @@ function updateBatch(batch: TGridPointBatch) {
     "data_value",
     new THREE.BufferAttribute(batch.dataValues, 1)
   );
+  setRelativeSpacing(geometry, batch.batchIndex);
   geometry.computeBoundingSphere();
   if (points[batch.batchIndex]) {
     points[batch.batchIndex].geometry.dispose();
@@ -205,6 +212,47 @@ function updateBatch(batch: TGridPointBatch) {
   pointBatch.frustumCulled = false;
   points.push(pointBatch);
   getScene()?.add(pointBatch);
+}
+
+function setRelativeSpacing(
+  geometry: THREE.BufferGeometry,
+  batchIndex: number
+) {
+  if (!relativeSpacing) {
+    return;
+  }
+  const start = batchIndex * BATCH_SIZE;
+  geometry.setAttribute(
+    "relativeSpacing",
+    new THREE.BufferAttribute(
+      relativeSpacing.subarray(start, start + BATCH_SIZE),
+      1
+    )
+  );
+}
+
+async function updateRelativeSpacing() {
+  const coordinates = pointCoordinates;
+  if (!coordinates || store.pointDensityScaling === 0) {
+    return;
+  }
+  let pointCount = 0;
+  for (const pointBatch of points) {
+    pointCount += pointBatch.geometry.getAttribute("latLon").count;
+  }
+  try {
+    const spacing = await getRelativeSpacing(coordinates, pointCount);
+    if (coordinates !== pointCoordinates || spacing === relativeSpacing) {
+      return;
+    }
+    relativeSpacing = spacing;
+    points.forEach((pointBatch, batchIndex) =>
+      setRelativeSpacing(pointBatch.geometry, batchIndex)
+    );
+    redraw();
+  } catch (error) {
+    logError(error, "Could not compute the point density");
+  }
 }
 
 function updateLOD() {
@@ -225,11 +273,18 @@ function updateLOD() {
     400;
   const minPointSize = Math.max(0.8, 3.0 * zoomFactor * normalizedSpacing);
   const maxPointSize = Math.min(25.0, 80.0 * zoomFactor * normalizedSpacing);
+  // Size in sparse regions; the shader shrinks it where points are dense.
+  const pointSize =
+    THREE.MathUtils.clamp(basePointSize, minPointSize, maxPointSize) *
+    store.pointSizeScale;
   for (const pointBatch of points) {
     const material = pointBatch.material as THREE.ShaderMaterial;
-    material.uniforms.basePointSize.value = basePointSize;
+    material.uniforms.basePointSize.value = pointSize;
     material.uniforms.minPointSize.value = minPointSize;
-    material.uniforms.maxPointSize.value = maxPointSize;
+    material.uniforms.maxPointSize.value = Math.max(minPointSize, pointSize);
+    material.uniforms.densityScaling.value = relativeSpacing
+      ? store.pointDensityScaling
+      : 0;
   }
 }
 
@@ -369,12 +424,13 @@ async function fetchAndRenderData(
       },
     }
   );
-  magnitudeCoordinates = {
+  const gridCoordinates = {
     latitudes: latitudes.data as Float32Array,
     longitudes: longitudes.data as Float32Array,
     latitudeShape: [...latitudes.shape],
     longitudeShape: [...longitudes.shape],
   };
+  magnitudeCoordinates = gridCoordinates;
   const hoverIndex = createSerializedGeoSampleIndex(result.hoverIndexData);
 
   if (!isCurrent()) {
@@ -393,6 +449,9 @@ async function fetchAndRenderData(
     rawData.length
   );
   const renderScalar = () => {
+    if (relativeSpacing?.length !== rawData.length) {
+      relativeSpacing = undefined;
+    }
     cleanupPoints(batches.length);
     batches.forEach(updateBatch);
     estimatedSpacing.value = spacing;
@@ -400,6 +459,8 @@ async function fetchAndRenderData(
     fitCameraToDataset(points);
     updateLOD();
     setHoverLookupFromIndex(hoverIndex, fillValue, missingValue);
+    pointCoordinates = gridCoordinates;
+    void updateRelativeSpacing();
   };
   if (!isCurrent()) {
     return;
@@ -432,6 +493,7 @@ onBeforeMount(async () => {
 });
 
 onBeforeUnmount(() => {
+  pointCoordinates = undefined;
   terminateIrregularWorker();
   terminateGridDataWorker();
 });

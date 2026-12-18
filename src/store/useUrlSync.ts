@@ -121,7 +121,13 @@ function getLayerUrlEntry(
         spacing: store.graticuleSpacing,
       };
     case LAYER_KINDS.GRID:
-      return { kind: LAYER_KINDS.GRID, visible, opacity };
+      return {
+        kind: LAYER_KINDS.GRID,
+        visible,
+        opacity,
+        pointSizeScale: store.pointSizeScale,
+        pointDensityScaling: store.pointDensityScaling,
+      };
     case LAYER_KINDS.STREAMLINES: {
       const selection = store.streamlineSelection;
       return {

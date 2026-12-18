@@ -241,6 +241,7 @@ export function makeGpuProjectedPointMaterial(
       basePointSize: { value: 5.0 },
       minPointSize: { value: 1.0 },
       maxPointSize: { value: 10.0 },
+      densityScaling: { value: 0.0 },
       posterizeLevels: { value: 0.0 },
       hideBelowValue: { value: -1e38 },
       hideAboveValue: { value: 1e38 },
