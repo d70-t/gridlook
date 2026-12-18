@@ -13,7 +13,7 @@ import {
 } from "vue3-select-component";
 import "vue3-select-component/styles.css";
 
-import type { T_GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
+import { GRID_TYPES, type T_GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
 import {
   getRgbDimensionOptions,
   getRgbVariableOptions,
@@ -58,6 +58,8 @@ import {
   GRATICULE_SPACINGS,
   LAYER_KINDS,
   LAYER_OPACITY,
+  POINT_DENSITY_SCALING,
+  POINT_SIZE_SCALE,
   useGlobeControlStore,
   type TGeoJsonLayerStyle,
   type TLayerEntry,
@@ -847,6 +849,13 @@ function formatLayerOpacity(layer: TLayerEntry) {
   return `${(getLayerOpacity(layer) * 100).toFixed(0)}%`;
 }
 
+// Only irregular grids draw their data as points.
+function hasPointControls(layer: TLayerEntry) {
+  return (
+    layer.kind === LAYER_KINDS.GRID && props.gridType === GRID_TYPES.IRREGULAR
+  );
+}
+
 function setLayerOpacity(layer: TLayerEntry, event: Event) {
   store.updateLayerOpacity(
     layer.id,
@@ -1115,7 +1124,8 @@ function getLayerName(layer: TLayerEntry) {
           </div>
           <div
             :class="{
-              'geojson-controls mb-2': layer.kind === LAYER_KINDS.GEOJSON,
+              'layer-controls mb-2':
+                layer.kind === LAYER_KINDS.GEOJSON || hasPointControls(layer),
             }"
           >
             <label
@@ -1143,6 +1153,38 @@ function getLayerName(layer: TLayerEntry) {
                 </span>
               </span>
             </label>
+            <template v-if="hasPointControls(layer)">
+              <label title="Size of the points in sparse regions">
+                <span>Max point size</span>
+                <input
+                  v-model.number="store.pointSizeScale"
+                  class="layer-opacity"
+                  type="range"
+                  :min="POINT_SIZE_SCALE.MIN"
+                  :max="POINT_SIZE_SCALE.MAX"
+                  :step="POINT_SIZE_SCALE.STEP"
+                />
+                <span class="tag layer-opacity-value">
+                  {{ store.pointSizeScale }}×
+                </span>
+              </label>
+              <label
+                title="How much smaller points get where they are dense: 0 not at all, 1 in proportion to their spacing"
+              >
+                <span>Density scaling</span>
+                <input
+                  v-model.number="store.pointDensityScaling"
+                  class="layer-opacity"
+                  type="range"
+                  :min="POINT_DENSITY_SCALING.MIN"
+                  :max="POINT_DENSITY_SCALING.MAX"
+                  :step="POINT_DENSITY_SCALING.STEP"
+                />
+                <span class="tag layer-opacity-value">
+                  {{ store.pointDensityScaling }}
+                </span>
+              </label>
+            </template>
             <template v-if="layer.kind === LAYER_KINDS.GEOJSON">
               <label
                 v-if="
@@ -1651,8 +1693,8 @@ function getLayerName(layer: TLayerEntry) {
   width: 100%;
 }
 
-// GeoJSON layers: label | control | value rows, opacity first
-.geojson-controls {
+// GeoJSON layers and points: label | control | value rows, opacity first
+.layer-controls {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) auto;
   align-items: center;

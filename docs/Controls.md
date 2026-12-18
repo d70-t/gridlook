@@ -128,6 +128,18 @@ included in shared URLs: automatically detected components only add
 `streamlines=true`, while manually selected components also add `streamlineu`
 and `streamlinev`.
 
+## Point Size of Irregular Grids
+
+Irregular grids draw their data as points. The **Data grid** layer has two
+sliders for them behind its `…` button:
+
+- `Max point size` scales the points in sparse regions, relative to their
+  automatic size
+- `Density scaling` makes points smaller where they are dense: at 0 all points
+  have the same size, at 1 their size is proportional to the local point spacing
+
+Both are included in shared URLs.
+
 ## RGB Composite
 
 On HEALPix and regular grids, the **RGB composite** layer shows three entries

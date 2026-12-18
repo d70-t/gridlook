@@ -459,6 +459,12 @@ function initLayersFromParams() {
     store.graticuleSpacing = graticules.spacing;
   }
 
+  const grid = findLayerParam(entries, LAYER_KINDS.GRID);
+  if (grid) {
+    store.pointSizeScale = grid.pointSizeScale;
+    store.pointDensityScaling = grid.pointDensityScaling;
+  }
+
   const basemap = findLayerParam(entries, LAYER_KINDS.BASEMAP);
   if (basemap) {
     store.selectedBasemap = basemap.provider;

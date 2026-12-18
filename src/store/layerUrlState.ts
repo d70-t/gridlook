@@ -6,6 +6,8 @@ import {
   GRATICULE_SPACINGS,
   LAYER_KINDS,
   LAYER_OPACITY,
+  POINT_DENSITY_SCALING,
+  POINT_SIZE_SCALE,
   type TCoastlineResolution,
   type TGeoJsonLayerStyle,
   type TGraticuleSpacing,
@@ -55,7 +57,13 @@ export type TLayerUrlEntry =
       visible: boolean;
       spacing: TGraticuleSpacing;
     }
-  | { kind: typeof LAYER_KINDS.GRID; visible: boolean; opacity: number }
+  | {
+      kind: typeof LAYER_KINDS.GRID;
+      visible: boolean;
+      opacity: number;
+      pointSizeScale: number;
+      pointDensityScaling: number;
+    }
   | {
       kind: typeof LAYER_KINDS.STREAMLINES;
       visible: boolean;
@@ -128,6 +136,16 @@ function parseOneOf<T extends string | number>(
 function parseOptionalNumber(value: string | undefined) {
   const number = Number(value?.replace(" ", "+"));
   return value && Number.isFinite(number) ? number : undefined;
+}
+
+function parseInRange(
+  value: string | undefined,
+  range: { MIN: number; MAX: number; DEFAULT: number }
+) {
+  const number = parseOptionalNumber(value);
+  return number !== undefined && number >= range.MIN && number <= range.MAX
+    ? number
+    : range.DEFAULT;
 }
 
 function parseChannel(value: string | undefined, fallback: number) {
@@ -280,7 +298,13 @@ function parseLayer(kind: string, f: string[]): TLayerUrlEntry | undefined {
         ),
       };
     case LAYER_KINDS.GRID:
-      return { kind, visible, opacity: parseOpacity(f[1], LAYER_OPACITY.MAX) };
+      return {
+        kind,
+        visible,
+        opacity: parseOpacity(f[1], LAYER_OPACITY.MAX),
+        pointSizeScale: parseInRange(f[2], POINT_SIZE_SCALE),
+        pointDensityScaling: parseInRange(f[3], POINT_DENSITY_SCALING),
+      };
     case LAYER_KINDS.STREAMLINES:
       return {
         kind,
@@ -392,6 +416,7 @@ function formatGeoJsonFields(
   ];
 }
 
+// eslint-disable-next-line max-lines-per-function
 function formatFields(entry: TLayerUrlEntry): string[] {
   switch (entry.kind) {
     case LAYER_KINDS.COASTLINES:
@@ -399,7 +424,12 @@ function formatFields(entry: TLayerUrlEntry): string[] {
     case LAYER_KINDS.GRATICULES:
       return [formatFlag(entry.visible), String(entry.spacing)];
     case LAYER_KINDS.GRID:
-      return [formatFlag(entry.visible), formatOpacity(entry.opacity)];
+      return [
+        formatFlag(entry.visible),
+        formatOpacity(entry.opacity),
+        String(entry.pointSizeScale),
+        String(entry.pointDensityScaling),
+      ];
     case LAYER_KINDS.STREAMLINES:
       return [
         formatFlag(entry.visible),
