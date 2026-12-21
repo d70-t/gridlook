@@ -23,6 +23,7 @@ import {
 import { getProjectionTypeFromMode } from "@/lib/projection/projectionShaders.ts";
 import { PROJECTION_TYPES } from "@/lib/projection/projectionUtils.ts";
 import textureColormapFragmentShader from "@/lib/shaders/glsl/textureColormap.frag.glsl";
+import { degToRad } from "@/utils/angles.ts";
 
 const FALLBACK_EXPORT_PIXELS_PER_DEGREE = 8192 / 360;
 const MIN_EXPORT_SIZE = 1;
@@ -915,10 +916,10 @@ export async function exportGridAsGeoTiffTexture(
   const bounds = getGeoBounds(gridObjects);
   const size = getExportSize(gridObjects, bounds, renderer);
   const camera = new THREE.OrthographicCamera(
-    THREE.MathUtils.degToRad(bounds.west),
-    THREE.MathUtils.degToRad(bounds.west + getLongitudeSpan(bounds)),
-    THREE.MathUtils.degToRad(bounds.north),
-    THREE.MathUtils.degToRad(bounds.south),
+    degToRad(bounds.west),
+    degToRad(bounds.west + getLongitudeSpan(bounds)),
+    degToRad(bounds.north),
+    degToRad(bounds.south),
     0.1,
     10
   );

@@ -20,7 +20,6 @@ import {
 import type { THoverGeoPoint } from "./gridHoverUtils.ts";
 import {
   altitudeToCameraDistance,
-  EARTH_RADIUS_METERS,
   type TCameraState,
   type TCameraUrlState,
   type TGridCameraState,
@@ -69,6 +68,8 @@ import {
   CONTROL_PANEL_WIDTH,
   MOBILE_BREAKPOINT,
 } from "@/ui/common/viewConstants.ts";
+import { degToRad } from "@/utils/angles.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 type UseGridSceneOptions = {
   projectionHelper: ComputedRef<ProjectionHelper>;
@@ -686,13 +687,10 @@ export function useGridScene(options: UseGridSceneOptions) {
 
     // Compute the tightest distance that keeps the full projection visible,
     // accounting for the camera aspect ratio.
-    const vHalfFov = THREE.MathUtils.degToRad(
-      (cam.fov ?? CAMERA_VERTICAL_FOV_DEGREES) / 2
+    const targetDistance = getCameraDistanceForVerticalSpan(
+      Math.max(bounds.height, bounds.width / cam.aspect),
+      cam.fov
     );
-    const hHalfFov = Math.atan(Math.tan(vHalfFov) * cam.aspect);
-    const zForHeight = getCameraDistanceForVerticalSpan(bounds.height, cam.fov);
-    const zForWidth = bounds.width / 2 / Math.tan(hHalfFov);
-    const targetDistance = Math.max(zForHeight, zForWidth);
 
     cam.up.set(0, 1, 0);
     cam.quaternion.identity();
@@ -988,7 +986,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     }
 
     const aspect = camera.aspect;
-    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const fov = degToRad(camera.fov);
     const near = camera.near;
     const far = camera.far;
 

@@ -21,6 +21,8 @@ import {
 } from "./geojsonGeometry.ts";
 import { planarFillRings } from "./geojsonPolygons.ts";
 
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+
 type TPickBounds = {
   // query longitudes unwrap against this before any test
   referenceLon: number;
@@ -203,7 +205,7 @@ function lineIsNear(
   lon: number,
   tolerance: number
 ) {
-  const lonScale = Math.max(Math.cos((lat * Math.PI) / 180), 1e-6);
+  const lonScale = Math.max(Math.cos(degToRad(lat)), 1e-6);
   const unwrapped = unwrapLongitude(lon, line.referenceLon);
   if (!inBounds(line, unwrapped, lat, tolerance / lonScale, tolerance)) {
     return false;
@@ -233,8 +235,7 @@ function pointIsNear(
 ) {
   return (
     Math.abs(point.lat - lat) <= tolerance &&
-    (d3.geoDistance([point.lon, point.lat], [lon, lat]) * 180) / Math.PI <=
-      tolerance
+    radToDeg(d3.geoDistance([point.lon, point.lat], [lon, lat])) <= tolerance
   );
 }
 

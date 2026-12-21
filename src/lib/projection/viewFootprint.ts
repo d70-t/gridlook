@@ -3,6 +3,8 @@ import { Vector3, type Camera } from "three";
 import { screenToGeo, type TViewport } from "./distanceScale.ts";
 import { ProjectionHelper } from "./projectionUtils.ts";
 
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+
 /** Lat/lon box (degrees) holding the part of the surface the camera sees. */
 export type TViewFootprint = {
   latMin: number;
@@ -20,11 +22,11 @@ type TScreenPoint = { x: number; y: number };
 
 const SAMPLES_PER_AXIS = 9;
 const EDGE_BISECTIONS = 12;
-const DEGREES = 180 / Math.PI;
 
 /** The cap of the unit globe a camera sees when the horizon is in view. */
 function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
-  const radius = Math.acos(Math.min(1, 1 / distance)) * DEGREES;
+  const radiusRad = Math.acos(Math.min(1, 1 / distance));
+  const radius = radToDeg(radiusRad);
   const centre = { centreLat: lat, centreLon: lon };
   if (lat + radius >= 90 || lat - radius <= -90) {
     return {
@@ -35,8 +37,9 @@ function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
       ...centre,
     };
   }
-  const halfSpan =
-    Math.asin(Math.sin(radius / DEGREES) / Math.cos(lat / DEGREES)) * DEGREES;
+  const halfSpan = radToDeg(
+    Math.asin(Math.sin(radiusRad) / Math.cos(degToRad(lat)))
+  );
   return {
     latMin: lat - radius,
     latMax: lat + radius,

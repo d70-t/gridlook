@@ -1,8 +1,6 @@
-export const CAMERA_VERTICAL_FOV_DEGREES = 7.5;
+import { degToRad } from "@/utils/angles.ts";
 
-// The renderer models Earth as a unit sphere. The IUGG mean Earth radius
-// exposes that sphere in physical metres (URL camera state, level selection).
-export const EARTH_RADIUS_METERS = 6_371_008.8;
+export const CAMERA_VERTICAL_FOV_DEGREES = 7.5;
 
 export function getGlobeMovementScale(distance: number) {
   // Below one globe radius of altitude, keep navigation proportional to height.
@@ -13,7 +11,7 @@ export function getVisibleVerticalSpan(
   distance: number,
   fovDegrees = CAMERA_VERTICAL_FOV_DEGREES
 ) {
-  const halfFovRadians = (fovDegrees * Math.PI) / 360;
+  const halfFovRadians = degToRad(fovDegrees / 2);
   return 2 * distance * Math.tan(halfFovRadians);
 }
 
@@ -21,7 +19,7 @@ export function getCameraDistanceForVerticalSpan(
   span: number,
   fovDegrees = CAMERA_VERTICAL_FOV_DEGREES
 ) {
-  const halfFovRadians = (fovDegrees * Math.PI) / 360;
+  const halfFovRadians = degToRad(fovDegrees / 2);
   return span / (2 * Math.tan(halfFovRadians));
 }
 
@@ -33,7 +31,7 @@ export function getGlobeFitCameraDistance(
   aspect: number,
   fovDegrees = CAMERA_VERTICAL_FOV_DEGREES
 ) {
-  const vHalfFov = (fovDegrees * Math.PI) / 360;
+  const vHalfFov = degToRad(fovDegrees / 2);
   const hHalfFov = Math.atan(Math.tan(vHalfFov) * aspect);
   return 1.05 / Math.sin(Math.min(vHalfFov, hHalfFov));
 }

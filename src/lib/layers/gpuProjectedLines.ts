@@ -7,6 +7,7 @@ import {
   AZIMUTHAL_CLIP_ANGLE,
   type ProjectionHelper,
 } from "@/lib/projection/projectionUtils.ts";
+import { degToRad } from "@/utils/angles.ts";
 
 type TGpuProjectedLineOptions = {
   color: THREE.ColorRepresentation;
@@ -29,10 +30,9 @@ export function makeOverlayProjectionUniforms(
     centerLat: { value: 0.0 },
     projectionRadius: { value: options.radius },
     azimuthalClipRadius: {
-      value:
-        ((AZIMUTHAL_CLIP_ANGLE - OVERLAY_AZIMUTHAL_CLIP_MARGIN_DEGREES) *
-          Math.PI) /
-        180.0,
+      value: degToRad(
+        AZIMUTHAL_CLIP_ANGLE - OVERLAY_AZIMUTHAL_CLIP_MARGIN_DEGREES
+      ),
     },
     zOffset: { value: options.zOffset },
   };

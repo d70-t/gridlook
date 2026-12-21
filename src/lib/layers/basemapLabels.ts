@@ -10,6 +10,8 @@ import {
   type TTileWindow,
 } from "./basemapTiles.ts";
 
+import { degToRad } from "@/utils/angles.ts";
+
 // Ordered by importance: where labels overlap, the earlier kind wins.
 export const BasemapLabelKind = {
   COUNTRY: "country",
@@ -266,7 +268,7 @@ export function drawLabelImage(
   ctx.clearRect(0, 0, width, height);
   const tiles = 2 ** window.zoom;
   const centerCos = Math.cos(
-    (mercatorYToLat((window.y + window.height / 2) / tiles) * Math.PI) / 180
+    degToRad(mercatorYToLat((window.y + window.height / 2) / tiles))
   );
   drawLabels(
     ctx,
@@ -281,9 +283,6 @@ export function drawLabelImage(
     },
     (label) =>
       textScale *
-      Math.min(
-        centerCos / Math.cos((label.lat * Math.PI) / 180),
-        MAX_LATITUDE_SCALE
-      )
+      Math.min(centerCos / Math.cos(degToRad(label.lat)), MAX_LATITUDE_SCALE)
   );
 }
