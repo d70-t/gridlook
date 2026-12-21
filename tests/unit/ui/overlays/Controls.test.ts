@@ -15,7 +15,7 @@ const { createPinia, setActivePinia } = await import("pinia");
 const { useGlobeControlStore } = await import("@/store/store.ts");
 const { useUrlParameterStore } = await import("@/store/paramStore.ts");
 const { default: Controls } = await import("@/ui/overlays/Controls.vue");
-const { showVectorMagnitudeScalarInfo } =
+const { createVectorMagnitudeVarInfo } =
   await import("@/ui/grids/composables/vectorMagnitudeScalar.ts");
 
 beforeEach(() => setActivePinia(createPinia()));
@@ -72,7 +72,9 @@ it("uses magnitude bounds and restores the scalar's custom bounds", async () => 
     };
     store.setStreamlineMagnitudeInfo(magnitude, true);
     store.setStreamlineMagnitudeDisplayed(true);
-    showVectorMagnitudeScalarInfo(store, magnitude);
+    // what the scalar field cache does when it shows the magnitude
+    store.varnameDisplay = "vector_magnitude";
+    store.varinfo = createVectorMagnitudeVarInfo(store.varinfo, magnitude);
     await nextTick();
     expect(store.selection).toEqual({ low: 0.016, high: 30.074 });
 

@@ -42,11 +42,6 @@ export function decodeZuniq(id: bigint) {
   };
 }
 
-/** The `zuniq` id of a nested cell; the inverse of `decodeZuniq`. */
-export function encodeZuniq(level: number, ipix: bigint) {
-  return ((ipix << 1n) | 1n) << BigInt(2 * (MAX_LEVEL - level));
-}
-
 function appendRun(runs: TRuns, first: number, count: number) {
   const last = runs.first.length - 1;
   const end = runs.first[last] + runs.count[last];

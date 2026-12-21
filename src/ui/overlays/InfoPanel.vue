@@ -403,7 +403,7 @@ async function getLatLonInfo(
       processLonData(longitudes, longitudesAttrs);
     }
   } catch {
-    return;
+    // no lat/lon to show for this variable
   }
 }
 

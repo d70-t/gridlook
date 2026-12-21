@@ -163,11 +163,6 @@ export function decodeHealpixFaceXY(pixel: number) {
   return { x, y };
 }
 
-export function getHealpixTextureIndex(pixel: number, nside: number) {
-  const { x, y } = decodeHealpixFaceXY(pixel);
-  return y * nside + x;
-}
-
 type TFaceBBox = { minX: number; minY: number; maxX: number; maxY: number };
 
 // First x in [from, to] (walking by `step`) of row y holding a finite value, or -1.

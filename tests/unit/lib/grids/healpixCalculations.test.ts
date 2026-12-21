@@ -2,9 +2,9 @@ import { expect, it } from "vitest";
 
 import {
   buildHealpixTexture,
+  decodeHealpixFaceXY,
   getHealpixFaceDataRect,
   getHealpixFaceRange,
-  getHealpixTextureIndex,
   healpixCellCoordinateNames,
 } from "@/lib/grids/healpixCalculations.ts";
 import { buildHistogramSummary } from "@/utils/histogram.ts";
@@ -54,6 +54,11 @@ it("derives the same regional extent before and after loading face values", () =
     );
   }
 });
+
+function getHealpixTextureIndex(pixel: number, nside: number) {
+  const { x, y } = decodeHealpixFaceXY(pixel);
+  return y * nside + x;
+}
 
 it("uses texture storage for exact nested-pixel hover values", () => {
   const values = Float32Array.from({ length: 16 }, (_, pixel) => pixel);
