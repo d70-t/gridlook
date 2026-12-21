@@ -651,7 +651,7 @@ export class RegularVectorField implements TStreamlineVectorField {
       this.longitudes.length - 1
     );
 
-    const wrapped = ((((longitude - first) % 360) + 360) % 360) + first;
+    const wrapped = normalizeLongitude(longitude, first);
 
     if (wrapped <= last) {
       return this.findNonPeriodicBracket(
@@ -814,7 +814,7 @@ export class IrregularVectorField implements TStreamlineVectorField {
 
     this.latitudes = samples.latitudes;
 
-    this.longitudes = Float32Array.from(samples.longitudes, normalizeLongitude);
+    this.longitudes = samples.longitudes.map((lon) => normalizeLongitude(lon));
 
     this.uData = samples.uData;
     this.vData = samples.vData;

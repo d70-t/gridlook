@@ -5,6 +5,7 @@ import {
   type TAxisRange,
 } from "./viewWindow.ts";
 
+import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import {
   longitudeArc,
   type TViewFootprint,
@@ -201,12 +202,12 @@ export function extentsOverlap(a: TGeoExtent, b: TGeoExtent) {
   if (a.latMax < b.latMin || b.latMax < a.latMin) {
     return false;
   }
-  const turn = (degrees: number) => ((degrees % 360) + 360) % 360;
   return (
     a.lonSpan >= 360 ||
     b.lonSpan >= 360 ||
-    turn(b.lonStart - a.lonStart) <= a.lonSpan ||
-    turn(a.lonStart - b.lonStart) <= b.lonSpan
+    ProjectionHelper.normalizeLongitude(b.lonStart - a.lonStart, 0) <=
+      a.lonSpan ||
+    ProjectionHelper.normalizeLongitude(a.lonStart - b.lonStart, 0) <= b.lonSpan
   );
 }
 

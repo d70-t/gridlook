@@ -117,9 +117,13 @@ export class ProjectionHelper {
     return d3Projection;
   }
 
-  /** Wrap degrees to [-180, 180), including values several turns from zero. */
-  static normalizeLongitude(lon: number): number {
-    return (((lon % 360) + 540) % 360) - 180;
+  /**
+   * Wrap degrees to [start, start + 360), defaulting to [-180, 180).
+   * Avoid passing this method directly to `map` or `Array.from` because the
+   * element index becomes `start`. Use `(lon) => ProjectionHelper.normalizeLongitude(lon)`.
+   */
+  static normalizeLongitude(lon: number, start = -180): number {
+    return ((((lon - start) % 360) + 360) % 360) + start;
   }
 
   static cartesianToLatLon(x: number, y: number, z: number) {
