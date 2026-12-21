@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { EARTH_RADIUS_METERS } from "@/lib/camera/cameraSettings.ts";
 import { parseMultiscales } from "@/lib/data/multiscales.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS;
 const MultiscalesKey = {

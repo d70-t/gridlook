@@ -21,6 +21,7 @@ import { ZarrDataManager } from "./ZarrDataManager.ts";
 
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import { degToRad } from "@/utils/angles.ts";
 import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 const WGS84 = "EPSG:4326";
@@ -905,7 +906,7 @@ function getLonLatDistance(
   lat2: number
 ) {
   const deltaLon = ProjectionHelper.normalizeLongitude(lon1 - lon2);
-  return Math.hypot(lat1 - lat2, deltaLon * Math.cos((lat1 * Math.PI) / 180));
+  return Math.hypot(lat1 - lat2, deltaLon * Math.cos(degToRad(lat1)));
 }
 
 // Grids without lat/lon variables whose last two dimensions are 1-D axes of

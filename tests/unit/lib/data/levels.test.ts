@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  CAMERA_VERTICAL_FOV_DEGREES,
-  EARTH_RADIUS_METERS,
-} from "@/lib/camera/cameraSettings.ts";
+import { CAMERA_VERTICAL_FOV_DEGREES } from "@/lib/camera/cameraSettings.ts";
 import {
   coarsestLevel,
   currentLevel,
@@ -22,6 +19,7 @@ import {
   variableOnLevel,
 } from "@/lib/data/levels.ts";
 import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 // HEALPix cell size halves per order: sqrt(4π / (12 · 4^order)) radians.
 function resolution(order: number) {

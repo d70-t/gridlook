@@ -5,6 +5,7 @@ import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import streamlineFragmentShader from "@/lib/shaders/glsl/streamline.frag.glsl";
 import streamlineVertexShader from "@/lib/shaders/glsl/streamline.vert.glsl";
 import { updateProjectionUniforms } from "@/lib/shaders/gridShaders.ts";
+import { degToRad } from "@/utils/angles.ts";
 
 type TGeoPoint = {
   latitude: number;
@@ -79,8 +80,8 @@ function writePathSample(
   target: Float32Array,
   sampleIndex: number
 ) {
-  const latitude = THREE.MathUtils.degToRad(point.latitude);
-  const longitude = THREE.MathUtils.degToRad(point.longitude);
+  const latitude = degToRad(point.latitude);
+  const longitude = degToRad(point.longitude);
   const cosLatitude = Math.cos(latitude);
   const offset = sampleIndex * 4;
 
@@ -490,13 +491,9 @@ export class StreamlineParticleLayer {
 
     material.uniforms.centerLat.value = this.projectionHelper.center.lat;
 
-    const centerLatitude = THREE.MathUtils.degToRad(
-      this.projectionHelper.center.lat
-    );
+    const centerLatitude = degToRad(this.projectionHelper.center.lat);
 
-    const centerLongitude = THREE.MathUtils.degToRad(
-      this.projectionHelper.center.lon
-    );
+    const centerLongitude = degToRad(this.projectionHelper.center.lon);
 
     const cosCenterLatitude = Math.cos(centerLatitude);
 

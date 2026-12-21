@@ -2,6 +2,8 @@ import * as THREE from "three";
 
 import { getGlobeFitCameraDistance } from "./cameraSettings.ts";
 
+import { degToRad } from "@/utils/angles.ts";
+
 function* globeVertices(geometries: THREE.BufferGeometry[]) {
   // Reuse one vector: callers consume each vertex before advancing.
   const point = new THREE.Vector3();
@@ -20,8 +22,8 @@ function* globeVertices(geometries: THREE.BufferGeometry[]) {
       ) {
         continue;
       }
-      const latitude = THREE.MathUtils.degToRad(lat);
-      const longitude = THREE.MathUtils.degToRad(lon);
+      const latitude = degToRad(lat);
+      const longitude = degToRad(lon);
       yield point.set(
         Math.cos(latitude) * Math.cos(longitude),
         Math.cos(latitude) * Math.sin(longitude),
@@ -50,7 +52,7 @@ export function getRegionalCameraPosition(
   }
   right.normalize();
   const up = new THREE.Vector3().crossVectors(center, right);
-  const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const tanVertical = Math.tan(degToRad(camera.fov / 2));
   const tanHorizontal = tanVertical * camera.aspect;
   let distance = 1;
   for (const point of globeVertices(geometries)) {

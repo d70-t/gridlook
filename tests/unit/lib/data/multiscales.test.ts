@@ -1,13 +1,13 @@
 /* eslint-disable camelcase -- Zarr metadata uses snake_case keys. */
 import { describe, expect, it, vi } from "vitest";
 
-import { EARTH_RADIUS_METERS } from "@/lib/camera/cameraSettings.ts";
 import {
   groupArrayAssets,
   levelGeometryFromGrid,
   parseMultiscales,
 } from "@/lib/data/multiscales.ts";
 import type { TDataSource } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS;
 

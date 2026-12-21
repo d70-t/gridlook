@@ -13,6 +13,7 @@ import {
 } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
+import { degToRad } from "@/utils/angles.ts";
 
 type UseGridSnapshotOptions = {
   canvas: Ref<HTMLCanvasElement | undefined>;
@@ -113,10 +114,10 @@ function getSnapshotContentRect(
 
   const centerProjected = center.clone().project(camera);
   const angularRadius = Math.asin(GLOBE_SNAPSHOT_RADIUS / distance);
-  const vHalfFov = THREE.MathUtils.degToRad(camera.fov / 2);
-  const hHalfFov = Math.atan(Math.tan(vHalfFov) * camera.aspect);
-  const halfWidth = (Math.tan(angularRadius) / Math.tan(hHalfFov)) * (w / 2);
-  const halfHeight = (Math.tan(angularRadius) / Math.tan(vHalfFov)) * (h / 2);
+  const radiusRatio =
+    Math.tan(angularRadius) / Math.tan(degToRad(camera.fov / 2));
+  const halfWidth = (radiusRatio / camera.aspect) * (w / 2);
+  const halfHeight = radiusRatio * (h / 2);
   const centerX = ((centerProjected.x + 1) / 2) * w;
   const centerY = ((1 - centerProjected.y) / 2) * h;
 

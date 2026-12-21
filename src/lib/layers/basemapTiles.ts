@@ -1,6 +1,7 @@
 // Web-Mercator (XYZ) tile maths for the basemap layer. Mercator coordinates
 // are normalised to [0, 1] with y = 0 at the northern edge, like tile indices.
 
+import { degToRad, radToDeg } from "@/utils/angles.ts";
 import { BasemapTileSize, type TBasemapEntry } from "@/utils/basemap.ts";
 
 export const TILE_SIZE = 256;
@@ -64,7 +65,7 @@ export function latToMercatorY(lat: number) {
     Math.max(lat, -WEB_MERCATOR_LAT_LIMIT),
     WEB_MERCATOR_LAT_LIMIT
   );
-  const latRad = (limited * Math.PI) / 180;
+  const latRad = degToRad(limited);
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + latRad / 2)) / (2 * Math.PI);
 }
 
@@ -511,7 +512,7 @@ export function getWindowReference(window: TTileWindow) {
 }
 
 export function mercatorYToLat(y: number) {
-  return (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
+  return radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * y))));
 }
 
 /**

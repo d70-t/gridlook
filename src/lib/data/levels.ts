@@ -1,8 +1,6 @@
-import {
-  EARTH_RADIUS_METERS,
-  getVisibleVerticalSpan,
-} from "@/lib/camera/cameraSettings.ts";
+import { getVisibleVerticalSpan } from "@/lib/camera/cameraSettings.ts";
 import type { TSourceLevel, TSources } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 /**
  * The level every consumer of a dataset reads: `levels[selectedLevel]`, or
