@@ -1,6 +1,8 @@
 import { around, distance } from "geokdbush";
 import KDBush from "kdbush";
 
+import { normalizeLongitude } from "@/utils/longitude.ts";
+
 export type TVectorVariablePair = {
   u: string;
   v: string;
@@ -246,10 +248,6 @@ function isGlobalLongitudeAxis(longitudes: Float32Array) {
 
 function clamp(value: number, low: number, high: number) {
   return Math.max(low, Math.min(high, value));
-}
-
-function normalizeLongitude(longitude: number) {
-  return ((((longitude + 180) % 360) + 360) % 360) - 180;
 }
 
 function nearestEquivalentLongitude(longitude: number, reference: number) {

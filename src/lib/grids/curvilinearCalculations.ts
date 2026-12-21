@@ -2,6 +2,7 @@ import { buildSerializedGeoSampleIndexData } from "./gridWorkerCalculations.ts";
 import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { normalizeLongitude } from "@/utils/longitude.ts";
 
 export type TCurvilinearGrid = {
   latitudes: Float32Array;
@@ -118,10 +119,6 @@ function getAxisWeights(index: number, count: number): [number, number][] {
       ];
 }
 
-function wrapLongitudeDifference(difference: number) {
-  return ((((difference + 180) % 360) + 360) % 360) - 180;
-}
-
 function sampleCoordinate(
   grid: TCurvilinearGrid,
   row: number,
@@ -145,9 +142,7 @@ function sampleCoordinate(
       }
       lat += rowWeight * columnWeight * pointLat;
       lon +=
-        rowWeight *
-        columnWeight *
-        wrapLongitudeDifference(pointLon - referenceLon);
+        rowWeight * columnWeight * normalizeLongitude(pointLon - referenceLon);
     }
   }
   return { lat: lat < -90 ? -90 : lat > 90 ? 90 : lat, lon };

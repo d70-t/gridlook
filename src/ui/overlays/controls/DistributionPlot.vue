@@ -8,16 +8,10 @@ import {
   Filler,
 } from "chart.js";
 import Annotation from "chartjs-plugin-annotation";
-import {
-  ref,
-  computed,
-  watch,
-  onMounted,
-  onBeforeUnmount,
-  nextTick,
-} from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 
-import { computeBinTooltip, type BinTooltip } from "./colorbarUtils.ts";
+import { histogramHover, type THistogramTooltip } from "./colorbarUtils.ts";
+import HistogramTooltip from "./HistogramTooltip.vue";
 
 import { formatValue } from "@/utils/formatValue.ts";
 
@@ -65,11 +59,8 @@ Chart.register(
 // ---------------------------------------------------------------------------
 
 const canvasRef = ref<HTMLCanvasElement>();
-const tooltipRef = ref<HTMLElement | null>(null);
 const hoveredBin = ref<number | null>(null);
-const tooltipX = ref(0);
-const tooltipY = ref(0);
-const tooltipData = ref<BinTooltip | null>(null);
+const tooltipData = ref<THistogramTooltip | null>(null);
 
 let chart: Chart | undefined;
 let resizeObserver: ResizeObserver | undefined;
@@ -339,27 +330,6 @@ function updateChart() {
 // Hover, tooltip & pointer handlers
 // ---------------------------------------------------------------------------
 
-watch(tooltipData, async (newVal) => {
-  if (!newVal) {
-    return;
-  }
-  await nextTick();
-  const el = tooltipRef.value;
-  if (!el) {
-    return;
-  }
-  const r = el.getBoundingClientRect();
-  if (r.right > window.innerWidth - 4) {
-    tooltipX.value -= r.right - (window.innerWidth - 4);
-  }
-  if (r.left < 4) {
-    tooltipX.value += 4 - r.left;
-  }
-  if (r.top < 4) {
-    tooltipY.value += r.height + 8;
-  }
-});
-
 function onHover(event: MouseEvent) {
   if (
     !canvasRef.value ||
@@ -372,29 +342,25 @@ function onHover(event: MouseEvent) {
     return;
   }
   const rect = canvasRef.value.getBoundingClientRect();
-  const numBins = props.fullHistogram!.length;
-  const binIndex = isConstant.value
-    ? Math.floor(numBins / 2)
-    : Math.floor(((event.clientX - rect.left) / rect.width) * numBins);
-  if (binIndex < 0 || binIndex >= numBins) {
-    tooltipData.value = null;
+  const tooltip = histogramHover(
+    event.clientX,
+    rect.left,
+    rect.width,
+    rect.top,
+    props.fullHistogram!,
+    props.dataBoundsLow,
+    props.dataBoundsHigh
+  );
+  tooltipData.value = tooltip;
+  if (!tooltip) {
     return;
   }
+  const binIndex = tooltip.index;
   if (hoveredBin.value !== binIndex) {
     hoveredBin.value = binIndex;
     setChartAnnotations();
     chart?.update("none");
   }
-  tooltipX.value =
-    rect.left +
-    (isConstant.value ? 0.5 : (binIndex + 0.5) / numBins) * rect.width;
-  tooltipY.value = rect.top - 4;
-  tooltipData.value = computeBinTooltip(
-    binIndex,
-    props.fullHistogram!,
-    props.dataBoundsLow,
-    props.dataBoundsHigh
-  );
 }
 
 function onLeave() {
@@ -538,29 +504,13 @@ onBeforeUnmount(() => {
       <span
         v-for="(tick, i) in niceTicks"
         :key="i"
-        class="tick-label"
+        class="histogram-label"
         :style="{ left: tickFraction(tick) * 100 + '%' }"
         >{{ formatValue(tick) }}</span
       >
     </div>
 
-    <!-- Tooltip -->
-    <div
-      v-if="tooltipData"
-      ref="tooltipRef"
-      class="plot-tooltip box"
-      :style="{ left: tooltipX + 'px', top: tooltipY + 'px' }"
-    >
-      <div class="tt-row">
-        <span class="tt-label">Range</span> {{ tooltipData.range }}
-      </div>
-      <div class="tt-row has-text-weight-semibold">
-        <span class="tt-label">Frequency</span> {{ tooltipData.frequency }}
-      </div>
-      <div v-if="tooltipData.beyond" class="tt-row tt-beyond mt-1 is-italic">
-        ⚠ {{ tooltipData.beyond }}
-      </div>
-    </div>
+    <HistogramTooltip v-if="tooltipData" :tooltip="tooltipData" />
   </div>
 </template>
 
@@ -592,40 +542,5 @@ onBeforeUnmount(() => {
   height: 16px;
   width: 100%;
   margin-top: 1px;
-}
-
-.tick-label {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  font-size: 0.72rem;
-  font-family: ui-monospace, "SF Mono", monospace;
-  font-variant-numeric: tabular-nums;
-  color: var(--bulma-text, #363636);
-  white-space: nowrap;
-  pointer-events: none;
-  line-height: 1;
-}
-
-.plot-tooltip {
-  position: fixed;
-  pointer-events: none;
-  z-index: 1000;
-  padding: 5px 10px;
-  font-size: 13px;
-  transform: translate(-50%, -100%);
-  white-space: nowrap;
-  line-height: 1.5;
-}
-
-.tt-beyond {
-  font-size: 10px;
-  opacity: 0.7;
-}
-
-.tt-label {
-  opacity: 0.6;
-  font-weight: 400;
-  margin-right: 2px;
 }
 </style>

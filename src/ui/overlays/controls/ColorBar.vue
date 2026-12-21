@@ -2,16 +2,10 @@
 import { useResizeObserver } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import * as THREE from "three";
-import {
-  ref,
-  computed,
-  onMounted,
-  watch,
-  onBeforeUnmount,
-  nextTick,
-} from "vue";
+import { ref, computed, onMounted, watch, onBeforeUnmount } from "vue";
 
-import { computeBinTooltip, type BinTooltip } from "./colorbarUtils.ts";
+import { histogramHover, type THistogramTooltip } from "./colorbarUtils.ts";
+import HistogramTooltip from "./HistogramTooltip.vue";
 
 import {
   availableColormaps,
@@ -63,10 +57,7 @@ const sliderRef = ref<InstanceType<typeof RangeSlider>>();
 const widgetWidth = ref(0);
 const hoveredSelBin = ref<number | null>(null);
 
-const tooltipRef = ref<HTMLElement | null>(null);
-const tooltipX = ref(0);
-const tooltipY = ref(0);
-const tooltipData = ref<BinTooltip | null>(null);
+const tooltipData = ref<THistogramTooltip | null>(null);
 
 // Three.js state
 let scene: THREE.Scene | undefined;
@@ -226,11 +217,6 @@ const highLabelStyle = computed(() => {
   };
 });
 
-const tooltipStyle = computed(() => ({
-  left: `${tooltipX.value}px`,
-  top: `${tooltipY.value}px`,
-}));
-
 const hoveredValueFraction = computed(() => {
   const value = hoveredGridPoint.value?.value;
   if (
@@ -284,29 +270,6 @@ const hoveredValueStyle = computed(() => {
     left: `${fraction * 100}%`,
     transform,
   };
-});
-
-// After tooltip content changes, nudge X/Y so it stays within the viewport.
-watch(tooltipData, async (newVal) => {
-  if (!newVal) {
-    return;
-  }
-  await nextTick();
-  const el = tooltipRef.value;
-  if (!el) {
-    return;
-  }
-  const r = el.getBoundingClientRect();
-  if (r.right > window.innerWidth - 4) {
-    tooltipX.value -= r.right - (window.innerWidth - 4);
-  }
-  if (r.left < 4) {
-    tooltipX.value += 4 - r.left;
-  }
-  if (r.top < 4) {
-    // Flip below the target point
-    tooltipY.value += r.height + 8;
-  }
 });
 
 // ---------------------------------------------------------------------------
@@ -573,45 +536,26 @@ function onSelHistHover(event: MouseEvent) {
   }
 
   const rect = selHistCanvasRef.value.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const numBins = props.histogram.length;
-  const pixelStart = selLowFraction.value * rect.width;
-  const pixelEnd = selHighFraction.value * rect.width;
-  const selWidth = pixelEnd - pixelStart;
-
-  if (selWidth <= 0 || x < pixelStart || x > pixelEnd) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    return;
-  }
-
-  const equalBounds = props.boundsLow === props.boundsHigh;
-  const binIndex = equalBounds
-    ? Math.floor(numBins / 2)
-    : Math.floor(((x - pixelStart) / selWidth) * numBins);
-  if (binIndex < 0 || binIndex >= numBins) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    return;
-  }
-
-  if (hoveredSelBin.value !== binIndex) {
-    hoveredSelBin.value = binIndex;
-    drawSelectionHistogram();
-  }
-
-  const binCenterX =
-    rect.left +
-    pixelStart +
-    (equalBounds ? 0.5 : (binIndex + 0.5) / numBins) * selWidth;
-  tooltipX.value = binCenterX;
-  tooltipY.value = rect.top - 4;
-  tooltipData.value = computeBinTooltip(
-    binIndex,
+  const start = selLowFraction.value * rect.width;
+  const tooltip = histogramHover(
+    event.clientX,
+    rect.left + start,
+    selHighFraction.value * rect.width - start,
+    rect.top,
     props.histogram,
     props.boundsLow,
     props.boundsHigh
   );
+  tooltipData.value = tooltip;
+  if (!tooltip) {
+    hoveredSelBin.value = null;
+    return;
+  }
+  const binIndex = tooltip.index;
+  if (hoveredSelBin.value !== binIndex) {
+    hoveredSelBin.value = binIndex;
+    drawSelectionHistogram();
+  }
 }
 
 function onSelHistLeave() {
@@ -732,34 +676,20 @@ onBeforeUnmount(() => {
 
     <!-- Value labels -->
     <div class="label-section">
-      <span class="value-label" :style="lowLabelStyle">{{ lowLabel }}</span>
+      <span class="histogram-label" :style="lowLabelStyle">{{ lowLabel }}</span>
       <span
         v-for="(mid, idx) in midLabelsArray"
         :key="idx"
-        class="value-label mid-label"
+        class="histogram-label mid-label"
         :style="{ left: mid.fraction * 100 + '%' }"
         >{{ mid.text }}</span
       >
-      <span class="value-label" :style="highLabelStyle">{{ highLabel }}</span>
+      <span class="histogram-label" :style="highLabelStyle">{{
+        highLabel
+      }}</span>
     </div>
 
-    <!-- Tooltip -->
-    <div
-      v-if="tooltipData"
-      ref="tooltipRef"
-      class="colorbar-tooltip box"
-      :style="tooltipStyle"
-    >
-      <div class="tt-row">
-        <span class="tt-label">Range</span> {{ tooltipData.range }}
-      </div>
-      <div class="tt-row has-text-weight-semibold">
-        <span class="tt-label">Frequency</span> {{ tooltipData.frequency }}
-      </div>
-      <div v-if="tooltipData.beyond" class="tt-row tt-beyond mt-1 is-italic">
-        ⚠ {{ tooltipData.beyond }}
-      </div>
-    </div>
+    <HistogramTooltip v-if="tooltipData" :tooltip="tooltipData" />
   </div>
 </template>
 
@@ -843,43 +773,7 @@ onBeforeUnmount(() => {
   margin-top: 2px;
 }
 
-.value-label {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  font-size: 0.72rem;
-  font-family: ui-monospace, "SF Mono", monospace;
-  font-variant-numeric: tabular-nums;
-  color: var(--bulma-text, #363636);
-  white-space: nowrap;
-  pointer-events: none;
-  line-height: 1;
-}
-
 .mid-label {
   color: var(--bulma-grey);
-}
-
-.colorbar-tooltip {
-  position: fixed;
-  pointer-events: none;
-  z-index: 1000;
-  /* override Bulma box's default 1.25rem padding */
-  padding: 5px 10px;
-  font-size: 13px;
-  transform: translate(-50%, -100%);
-  white-space: nowrap;
-  line-height: 1.5;
-}
-
-.tt-beyond {
-  font-size: 10px;
-  opacity: 0.7;
-}
-
-.tt-label {
-  opacity: 0.6;
-  font-weight: 400;
-  margin-right: 2px;
 }
 </style>

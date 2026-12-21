@@ -13,6 +13,7 @@ import {
 import { mercatorYToLat, TILE_SIZE, type TTileSource } from "./basemapTiles.ts";
 
 import type { TBasemapOptions } from "@/utils/basemap.ts";
+import { normalizeLongitude } from "@/utils/longitude.ts";
 
 export type TVectorDrawOptions = Pick<TBasemapOptions, "water" | "land">;
 
@@ -100,7 +101,7 @@ function extractLayerLabels(
       name,
       ...label,
       lat: mercatorYToLat((source.y + point.y / layer.extent) / tiles),
-      lon: ((((lon + 180) % 360) + 360) % 360) - 180,
+      lon: normalizeLongitude(lon),
     });
   }
   return labels;

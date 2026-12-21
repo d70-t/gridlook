@@ -2,6 +2,7 @@ import type { Grid } from "healpix-geo";
 
 import type { TAxisRange } from "@/lib/data/viewWindow.ts";
 import type { TViewFootprint } from "@/lib/projection/viewFootprint.ts";
+import { normalizeLongitude } from "@/utils/longitude.ts";
 
 /**
  * A view window of a nested HEALPix level is made of blocks: the cells below
@@ -15,10 +16,6 @@ const HEALPIX_BLOCK_DEPTH = 6;
 // side of one of the 12 base faces, sqrt(4π / 12) in degrees
 const FACE_SIDE_DEGREES = 58.63;
 const RADIANS = Math.PI / 180;
-
-function normalizeLon(lon: number) {
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
-}
 
 /** Order of the cells a level's view window is made of. */
 export function healpixBlockLevel(level: number) {
@@ -103,7 +100,7 @@ function footprintBlocks(
     const columns = Math.ceil((span * Math.cos(lat * RADIANS)) / spacing) + 1;
     for (let column = 0; column < columns; column++) {
       const offset = columns > 1 ? (span * column) / (columns - 1) : span / 2;
-      coordinates.push(normalizeLon(west + offset), lat);
+      coordinates.push(normalizeLongitude(west + offset), lat);
     }
   }
   const sampled = blockGrid.lonLatToHealpix(Float64Array.from(coordinates));
