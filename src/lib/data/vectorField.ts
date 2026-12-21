@@ -3,6 +3,7 @@ import KDBush from "kdbush";
 
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { geographicToUnitVector, type TUnitVector } from "@/utils/earth.ts";
 import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 const { normalizeLongitude } = ProjectionHelper;
@@ -357,12 +358,6 @@ function filterFiniteVectorSamples(
   };
 }
 
-type TUnitVector = {
-  x: number;
-  y: number;
-  z: number;
-};
-
 function normalizeUnitVector(point: TUnitVector): TUnitVector {
   const length = Math.hypot(point.x, point.y, point.z);
 
@@ -380,21 +375,6 @@ function normalizeUnitVector(point: TUnitVector): TUnitVector {
     x: point.x * inverseLength,
     y: point.y * inverseLength,
     z: point.z * inverseLength,
-  };
-}
-
-function geographicToUnitVector(
-  latitude: number,
-  longitude: number
-): TUnitVector {
-  const latitudeRadians = degToRad(latitude);
-  const longitudeRadians = degToRad(longitude);
-  const cosLatitude = Math.cos(latitudeRadians);
-
-  return {
-    x: cosLatitude * Math.cos(longitudeRadians),
-    y: cosLatitude * Math.sin(longitudeRadians),
-    z: Math.sin(latitudeRadians),
   };
 }
 

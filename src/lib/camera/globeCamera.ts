@@ -12,6 +12,7 @@ import {
 import { getVisibleVerticalSpan } from "./cameraSettings.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { geographicToUnitVector } from "@/utils/earth.ts";
 
 /*
  * The globe camera is a rigid rotation about the globe's centre plus an
@@ -79,17 +80,10 @@ export function setGlobeView(
   distance = camera.position.length()
 ) {
   const { lat, lon, bearing } = { ...getGlobeView(camera), ...view };
-  const latRad = degToRad(lat);
-  const lonRad = degToRad(lon);
   const bearingRad = degToRad(bearing);
-  const { north, east } = northAndEast(latRad, lonRad);
-  camera.position
-    .set(
-      Math.cos(latRad) * Math.cos(lonRad),
-      Math.cos(latRad) * Math.sin(lonRad),
-      Math.sin(latRad)
-    )
-    .multiplyScalar(distance);
+  const { north, east } = northAndEast(degToRad(lat), degToRad(lon));
+  geographicToUnitVector(lat, lon, camera.position);
+  camera.position.multiplyScalar(distance);
   camera.up
     .copy(north)
     .multiplyScalar(Math.cos(bearingRad))
