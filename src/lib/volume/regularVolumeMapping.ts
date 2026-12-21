@@ -1,4 +1,5 @@
 import { getRegularLatLonGridBounds } from "@/lib/layers/gridExportMetadata.ts";
+import { nearestIndex as nearestCoordinateIndex } from "@/utils/array.ts";
 
 export function orderedAxis(values: Float32Array, longitude = false) {
   if (values.length === 0 || !values.every(Number.isFinite)) {
@@ -28,20 +29,8 @@ export function nearestIndex(
   value: number
 ) {
   const { coordinates, reversed } = axis;
-  let low = 0;
-  let high = coordinates.length - 1;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if (coordinates[middle] < value) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  if (low > 0 && value - coordinates[low - 1] < coordinates[low] - value) {
-    low--;
-  }
-  return reversed ? coordinates.length - 1 - low : low;
+  const index = nearestCoordinateIndex(coordinates, value);
+  return reversed ? coordinates.length - 1 - index : index;
 }
 
 export function getRegularVolumeMapping(

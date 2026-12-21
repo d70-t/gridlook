@@ -103,6 +103,7 @@ import {
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import { ToastType, useToast } from "@/ui/common/useToast.ts";
+import { nearestIndex } from "@/utils/array.ts";
 
 const props = defineProps<{
   datasources?: TSources;
@@ -1002,7 +1003,9 @@ function buildHoverSamples(rawData: Float32Array): TGeoSampleIndex {
       if (
         windowed &&
         (Math.abs(lats[latIdx] - nativeLat) > latReach ||
-          Math.abs(((lons[lonIdx] - nativeLon + 540) % 360) - 180) > lonReach)
+          Math.abs(
+            ProjectionHelper.normalizeLongitude(lons[lonIdx] - nativeLon)
+          ) > lonReach)
       ) {
         return null;
       }
@@ -1020,29 +1023,6 @@ function buildHoverSamples(rawData: Float32Array): TGeoSampleIndex {
       };
     },
   };
-}
-
-function nearestIndex(sorted: Float32Array, target: number): number {
-  let lo = 0;
-  let hi = sorted.length - 1;
-  // Handle both ascending and descending arrays
-  const ascending = sorted[0] <= sorted[hi];
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (ascending ? sorted[mid] < target : sorted[mid] > target) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  // Check neighbour to find actual nearest
-  if (
-    lo > 0 &&
-    Math.abs(sorted[lo - 1] - target) < Math.abs(sorted[lo] - target)
-  ) {
-    return lo - 1;
-  }
-  return lo;
 }
 
 function nearestLonIndex(lons: Float32Array, target: number): number {
