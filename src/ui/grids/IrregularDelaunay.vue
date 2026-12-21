@@ -6,12 +6,12 @@ import * as zarr from "zarrita";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
 import { getIrregularLatLonData } from "@/lib/data/coordinateVariables.ts";
-import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
 import {
   reconcileCoordinates,
   selectCoordinateTimeStep,
@@ -21,11 +21,7 @@ import {
   decodeVariableDataAndGetBounds,
 } from "@/lib/data/variableDecoding.ts";
 import type { TVectorMagnitudeData } from "@/lib/data/vectorMagnitude.ts";
-import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
-import {
-  getGridVariableData,
-  terminateGridDataWorker,
-} from "@/lib/grids/gridDataWorkerClient.ts";
+import { terminateGridDataWorker } from "@/lib/grids/gridDataWorkerClient.ts";
 import type {
   TGridDataValueBatch,
   TGridPointBatch,
@@ -41,18 +37,19 @@ import {
   updateProjectionMeshes,
 } from "@/lib/projection/projectionEdgeQuality.ts";
 import { makeInvertableGpuMeshMaterial } from "@/lib/shaders/gridShaders.ts";
-import type { TDimensionRange, TSources } from "@/lib/types/GlobeTypes.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
+import type { TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
 const props = defineProps<{ datasources?: TSources }>();
 
 const store = useGlobeControlStore();
-const { dimSlidersValues, colormap, varnameSelector, invertColormap, varinfo } =
-  storeToRefs(store);
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const { colormap, varnameSelector, invertColormap } = storeToRefs(store);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  fetchVariableData,
+} = useGridVariable(() => props.datasources!);
 
 const BATCH_SIZE = 1000000;
 let meshes: THREE.Mesh[] = [];
@@ -72,7 +69,6 @@ const {
   applyCameraPreset,
   fitCameraToDataset,
   getDataVar,
-  fetchDimensionDetails,
   updateColormap,
   projectionHelper,
   isSceneInMotion,
@@ -246,26 +242,14 @@ async function buildDimensionConfig(
     datavar,
     props.datasources
   );
-  const dimensions = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
+  const dimensions = await getDimensionNames();
   // Coordinates moving over time get a slider and are sliced at its step.
   const geographicDimensions = getGeographicDimensionIndices(
     dimensions,
     coordinates.latitudesAttrs,
     coordinates.longitudesAttrs!
   ).filter((index) => !coordinates.timeDimensions.includes(dimensions[index]));
-  const config = buildDimensionRangesAndIndices(
-    datavar,
-    dimensions,
-    paramDimIndices.value,
-    paramDimMinBounds.value,
-    paramDimMaxBounds.value,
-    dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-    geographicDimensions,
-    varinfo.value?.dimRanges
-  );
+  const config = buildDimensions(datavar, dimensions, geographicDimensions);
   return {
     ...selectCoordinateTimeStep(coordinates, dimensions, config.indices),
     hasMovingCoordinates: coordinates.timeDimensions.length > 0,
@@ -273,30 +257,6 @@ async function buildDimensionConfig(
     geographicDimensions,
     ...config,
   };
-}
-
-function fetchVariableData(selection: (number | null | zarr.Slice)[]) {
-  return getGridVariableData({
-    source: ZarrDataManager.getDatasetSource(
-      props.datasources!,
-      varnameSelector.value
-    ),
-    variable: varnameSelector.value,
-    format: props.datasources!.zarr_format,
-    selection,
-  });
-}
-
-async function getDimensionValues(
-  dimensionRanges: TDimensionRange[],
-  indices: (number | zarr.Slice | null)[]
-) {
-  return await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
 }
 
 /* eslint-disable-next-line max-lines-per-function */

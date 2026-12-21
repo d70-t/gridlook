@@ -6,12 +6,11 @@ import {
   type ComputedRef,
   type Ref,
 } from "vue";
-import type * as zarr from "zarrita";
 
 import { variableOnLevel } from "@/lib/data/levels.ts";
 import { getMax3DTextureSize, VolumeLayer } from "@/lib/layers/volumeLayer.ts";
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
-import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
 import {
   inspectVolumeSources,
   loadVolumeData,
@@ -39,7 +38,7 @@ import { useLog } from "@/ui/common/useLog.ts";
 
 export type TVolumeContext = {
   dimensionNames: string[];
-  indices: (number | null | zarr.Slice)[];
+  indices: TDimensionSelection;
   grid: TVolumeGrid;
 };
 

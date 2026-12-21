@@ -12,7 +12,10 @@ import {
   GridDataWorkerMessageType,
   type TGridDataWorkerRequest,
 } from "@/lib/grids/gridDataWorkerProtocol.ts";
-import { ZARR_FORMAT } from "@/lib/types/GlobeTypes.ts";
+import {
+  ZARR_FORMAT,
+  type TDimensionSelection,
+} from "@/lib/types/GlobeTypes.ts";
 
 class TMockWorker {
   static instances: TMockWorker[] = [];
@@ -46,7 +49,7 @@ class TMockWorker {
   }
 }
 
-function request(selection: (number | null | zarr.Slice)[] = []) {
+function request(selection: TDimensionSelection = []) {
   return {
     source: reactive({ store: "store", dataset: "dataset", ignored: true }),
     variable: "temperature",

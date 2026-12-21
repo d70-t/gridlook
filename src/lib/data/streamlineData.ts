@@ -16,7 +16,11 @@ import {
 import { resolveVectorMagnitude } from "@/lib/data/vectorMagnitude.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
-import type { TSourceLevel, TSources } from "@/lib/types/GlobeTypes.ts";
+import type {
+  TDimensionSelection,
+  TSourceLevel,
+  TSources,
+} from "@/lib/types/GlobeTypes.ts";
 
 type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
@@ -28,7 +32,7 @@ type TOptions = {
     datasources: TSources
   ) => Promise<TDataVar | undefined>;
   currentDimensionNames: string[];
-  currentIndices: (number | null | zarr.Slice)[];
+  currentIndices: TDimensionSelection;
   spatialDimensionNames: string[];
   expectedDataLength: number;
   selectedLevelIndex?: number;
@@ -152,7 +156,7 @@ async function findLevelDimension(
 function componentSelection(
   dimensionNames: string[],
   currentDimensionNames: string[],
-  currentIndices: (number | null | zarr.Slice)[],
+  currentIndices: TDimensionSelection,
   spatialDimensionNames: string[],
   levelDimension?: TLevelDimension,
   selectedLevelIndex = 0
@@ -189,7 +193,7 @@ function componentsAreCompatible(
 
 function loadComponentValues(
   options: TOptions,
-  selection: (number | null | zarr.Slice)[]
+  selection: TDimensionSelection
 ) {
   const { pair, datasources } = options;
   return Promise.all([

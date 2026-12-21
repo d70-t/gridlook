@@ -8,6 +8,7 @@ import type {
   TDataSource,
   TDimensionRange,
   TDimInfo,
+  TDimensionSelection,
   TSources,
 } from "@/lib/types/GlobeTypes.ts";
 
@@ -138,7 +139,7 @@ export async function fetchDimensionDetails(
   currentVariable: string,
   datasources: TSources,
   dimensionRanges: TDimensionRange[],
-  dimSlidersValues: (number | zarr.Slice | null)[]
+  dimSlidersValues: TDimensionSelection
 ): Promise<TDimInfo[]> {
   return await Promise.all(
     dimensionRanges.map((dim, i) => {

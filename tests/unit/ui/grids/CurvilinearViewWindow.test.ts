@@ -402,6 +402,7 @@ it("meshes lat/lon that move over time at the selected step", async () => {
 
   store.dimSlidersValues = [2, null, null];
   await wait(60);
+  expect(fetched("moving").at(-1)?.selection).toEqual([2, null, null]);
   expect(meshes()).toHaveLength(1);
   expect(meshes()).not.toContain(first);
   expect(northernmost()).toBeGreaterThan(20);

@@ -1,5 +1,7 @@
 import * as zarr from "zarrita";
 
+import type { TDimensionSelection } from "@/lib/types/GlobeTypes.ts";
+
 /**
  * Expand 1D lat/lon arrays to match data length via meshgrid-style expansion.
  * If lat[nj] and lon[ni], expands to lat[nj*ni], lon[nj*ni] where each lat
@@ -51,7 +53,7 @@ export function expandLonMajorCells(lat: Float32Array, lon: Float32Array) {
 function getDimensionIndices(
   names: string[],
   dimensions: string[],
-  indices: (number | null | zarr.Slice)[]
+  indices: TDimensionSelection
 ): Record<string, number> {
   return Object.fromEntries(
     names.map((name) => [name, indices[dimensions.indexOf(name)] as number])
@@ -121,7 +123,7 @@ export function selectCoordinateTimeStep(
     timeDimensions: string[];
   },
   dimensions: string[],
-  indices: (number | null | zarr.Slice)[]
+  indices: TDimensionSelection
 ) {
   const timeIndices = getDimensionIndices(
     coordinates.timeDimensions,

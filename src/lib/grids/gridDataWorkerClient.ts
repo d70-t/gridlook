@@ -1,5 +1,3 @@
-import type * as zarr from "zarrita";
-
 import {
   GridDataWorkerMessageType,
   type TGridDataWorkerRequest,
@@ -13,6 +11,7 @@ import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import {
   ZARR_FORMAT,
   type TDatasetSource,
+  type TDimensionSelection,
   type TZarrFormat,
 } from "@/lib/types/GlobeTypes.ts";
 
@@ -20,7 +19,7 @@ export type TGridDataRequest = {
   source: TDatasetSource;
   variable: string;
   format: TZarrFormat;
-  selection: (number | null | zarr.Slice)[];
+  selection: TDimensionSelection;
   onProgress?: (completed: number, total: number) => void;
 };
 

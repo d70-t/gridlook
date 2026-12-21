@@ -6,28 +6,24 @@ import type * as zarr from "zarrita";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
 import { getLatLonData } from "@/lib/data/coordinateVariables.ts";
-import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
 import {
   castDataVarToFloat32,
   decodeVariableDataAndGetBounds,
 } from "@/lib/data/variableDecoding.ts";
 import type { TVectorMagnitudeData } from "@/lib/data/vectorMagnitude.ts";
-import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import {
   buildGaussianReducedGrid,
   buildGaussianReducedMesh,
   createGaussianReducedSampleIndex,
   type TGaussianReducedGrid,
 } from "@/lib/grids/gaussianReducedCalculations.ts";
-import {
-  getGridVariableData,
-  terminateGridDataWorker,
-} from "@/lib/grids/gridDataWorkerClient.ts";
+import { terminateGridDataWorker } from "@/lib/grids/gridDataWorkerClient.ts";
 import {
   createTriangleWrapProjectionGeometry,
   createWrappedProjectionMesh,
@@ -37,8 +33,7 @@ import {
   makeGaussianReducedMaterial,
   updateProjectionUniforms,
 } from "@/lib/shaders/gridShaders.ts";
-import type { TDimensionRange, TSources } from "@/lib/types/GlobeTypes.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
+import type { TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
 const props = defineProps<{
@@ -47,12 +42,14 @@ const props = defineProps<{
 
 const store = useGlobeControlStore();
 
-const { dimSlidersValues, colormap, varnameSelector, varinfo } =
-  storeToRefs(store);
+const { colormap, varnameSelector } = storeToRefs(store);
 
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  fetchVariableData,
+} = useGridVariable(() => props.datasources!);
 
 type TGaussianReducedGridState = {
   grid: TGaussianReducedGrid;
@@ -79,7 +76,6 @@ const {
   applyCameraPreset,
   fitCameraToDataset,
   getDataVar,
-  fetchDimensionDetails,
   updateColormap,
   projectionHelper,
   isSceneInMotion,
@@ -305,68 +301,21 @@ function getGrid(datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>) {
   return state;
 }
 
-async function getDimensionValues(
-  dimensionRanges: TDimensionRange[],
-  indices: (number | zarr.Slice | null)[]
-) {
-  const dimValues = await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
-  return dimValues;
-}
-
-async function buildDimensionConfig(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
-) {
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
-  return {
-    ...buildDimensionRangesAndIndices(
-      datavar,
-      dimensionNames,
-      paramDimIndices.value,
-      paramDimMinBounds.value,
-      paramDimMaxBounds.value,
-      dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-      [datavar.shape.length - 1],
-      varinfo.value?.dimRanges
-    ),
-    dimensionNames,
-  };
-}
-
-function fetchGaussianReducedVariableData(
-  selection: (number | null | zarr.Slice)[]
-) {
-  return getGridVariableData({
-    source: ZarrDataManager.getDatasetSource(
-      props.datasources!,
-      varnameSelector.value
-    ),
-    variable: varnameSelector.value,
-    format: props.datasources!.zarr_format,
-    selection,
-  });
-}
-
 // eslint-disable-next-line max-lines-per-function
 async function fetchAndRenderData(
   datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
   isCurrent: () => boolean
 ) {
-  const { dimensionRanges, indices, dimensionNames } =
-    await buildDimensionConfig(datavar);
+  const dimensionNames = await getDimensionNames();
+  const { dimensionRanges, indices } = buildDimensions(
+    datavar,
+    dimensionNames,
+    [datavar.shape.length - 1]
+  );
   store.requestedDimRanges = dimensionRanges;
   store.requestedSpatialRanges = null;
 
-  const rawData = castDataVarToFloat32(
-    await fetchGaussianReducedVariableData(indices)
-  );
+  const rawData = castDataVarToFloat32(await fetchVariableData(indices));
   if (!isCurrent()) {
     return;
   }
