@@ -147,7 +147,6 @@ const setDefaultBounds = () => {
   if (defaultRange && "low" in defaultRange) {
     userBoundsLow.value = defaultRange.low;
     userBoundsHigh.value = defaultRange.high;
-    return;
   }
 };
 
@@ -654,10 +653,6 @@ defineExpose({
     height: 95%;
     border-radius: 0 !important;
     padding-bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
-
-    &.mobile-visible {
-      max-height: 100vh;
-    }
   }
 
   &.slide-enter-active,

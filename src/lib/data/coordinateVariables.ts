@@ -10,7 +10,6 @@ import { lookupBuiltInCRS, lookupCRS } from "./crsLookup.ts";
 import { geoZarrAxes, geoZarrXYNames, loadGeoZarrGrid } from "./geoZarr.ts";
 import { expandLonMajorCells } from "./irregularGridHelpers.ts";
 import { currentLevel } from "./levels.ts";
-import { getProjectedGrid } from "./projectedGridCache.ts";
 import { isTimeCoordinate } from "./timeHandling.ts";
 import {
   castDataVarToFloat32,
@@ -20,11 +19,7 @@ import {
 } from "./variableDecoding.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
 
-import {
-  projectCurvilinearGrid,
-  registerReusableCoordinates,
-} from "@/lib/grids/curvilinearWorkerClient.ts";
-import type { TDatasetSource, TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TSources } from "@/lib/types/GlobeTypes.ts";
 
 const WGS84 = "EPSG:4326";
 
@@ -328,61 +323,6 @@ export function projectXYGridToLonLat(
   ]);
 }
 
-/**
- * A key naming the grid of `x` and `y` within the dataset: the level's
- * store and group, the axis arrays' paths, shapes and ends, and the CRS. Two
- * levels or windows with the same key project to the same lon/lat.
- */
-function projectedGridKey(
-  grid: TDatasetSource,
-  xPath: string,
-  yPath: string,
-  x: Float32Array,
-  y: Float32Array,
-  crsWkt: string | null
-) {
-  return JSON.stringify([
-    grid.store,
-    grid.dataset,
-    xPath,
-    yPath,
-    x.length,
-    y.length,
-    x[0],
-    x[x.length - 1],
-    y[0],
-    y[y.length - 1],
-    crsWkt,
-  ]);
-}
-
-// lon/lat of the cell centres of a level, projected in the curvilinear
-// worker and cached per level: switching back to a level, stepping in time
-// or changing the variable never projects again, and the hover index built
-// on the cached arrays is kept with them.
-async function projectXYGridToLonLatCached(
-  datasources: TSources,
-  grid: TDatasetSource,
-  xPath: string,
-  yPath: string,
-  x: Float32Array,
-  y: Float32Array,
-  crsWkt: string | null
-) {
-  const coordinates = await getProjectedGrid(
-    datasources.levels,
-    projectedGridKey(grid, xPath, yPath, x, y, crsWkt),
-    x.length * y.length,
-    () => projectCurvilinearGrid(x, y, crsWkt)
-  );
-  registerReusableCoordinates(
-    datasources.levels,
-    coordinates.latitudes,
-    coordinates.longitudes
-  );
-  return coordinates;
-}
-
 // Attributes of each dimension's coordinate variable.
 async function getDimensionCoordinateAttrs(
   datasources: TSources,
@@ -560,46 +500,6 @@ async function loadCoordinateAxes(
     })
   );
   return { x, y };
-}
-
-export async function getProjectedXYLonLatData(
-  variable: string,
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
-  datasources: TSources | undefined,
-  dimensionNames = datavar.dimensionNames ?? []
-) {
-  // The level is read before the awaits: a level switch meanwhile mutates
-  // `selectedLevel`, and the axes loaded here belong to this level.
-  const { grid } = currentLevel(datasources!);
-  const names = await findProjectedXYNames(
-    datasources!,
-    variable,
-    dimensionNames
-  );
-  if (!names) {
-    throw new Error("Projected x/y dimensions not found");
-  }
-  const { xName, yName } = names;
-  const [{ x, y }, crsWkt] = await Promise.all([
-    loadGridAxes(datasources!, variable, [yName, xName]),
-    getCRSWkt(datasources!, variable),
-  ]);
-  return gridAxesToLonLatData(
-    toLonLatChunks(
-      await projectXYGridToLonLatCached(
-        datasources!,
-        grid,
-        ZarrDataManager.resolveVariablePath(variable, xName),
-        ZarrDataManager.resolveVariablePath(variable, yName),
-        x,
-        y,
-        crsWkt
-      ),
-      [y.length, x.length]
-    ),
-    yName,
-    xName
-  );
 }
 
 // One lat/lon pair per cell of a (y, x) grid with 1-D axes.

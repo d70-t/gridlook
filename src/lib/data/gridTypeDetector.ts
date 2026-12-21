@@ -95,12 +95,6 @@ async function checkCurvilinear(
   variable: string,
   dimensions: string[]
 ) {
-  // const latitudes = latitudesVar.data as Float64Array;
-  // const longitudes = longitudesVar.data as Float64Array;
-
-  // const uniqueLatsNum = new Set(latitudes).size;
-  // const uniqueLonsNum = new Set(longitudes).size;
-
   const latitudeDimensions = (coordinates.latitudesAttrs.dimensionNames ??
     []) as string[];
   const longitudeDimensions = (coordinates.longitudesAttrs?.dimensionNames ??

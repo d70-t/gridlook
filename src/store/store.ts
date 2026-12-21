@@ -493,9 +493,6 @@ export const useGlobeControlStore = defineStore("globeControl", {
     isNewDataset(): boolean {
       return this.newDatasetSignifier % 2 === 0;
     },
-    isVariableChange(): boolean {
-      return this.newDatasetSignifier % 2 === 1;
-    },
     toggleRotating() {
       this.isRotating = !this.isRotating;
     },

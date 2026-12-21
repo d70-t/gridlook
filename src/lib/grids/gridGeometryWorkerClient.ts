@@ -43,7 +43,7 @@ type TActiveBuild<
 };
 
 /** The rejection of a build that a newer build or a terminate() cancelled. */
-export class GridGeometryWorkerCancelled extends Error {
+class GridGeometryWorkerCancelled extends Error {
   constructor() {
     super("Grid geometry worker terminated.");
     this.name = "GridGeometryWorkerCancelled";

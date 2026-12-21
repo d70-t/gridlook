@@ -1,7 +1,6 @@
 import { defineStore } from "pinia";
 
 import type { TColorMap } from "@/lib/shaders/colormapShaders.ts";
-// import type { TURLParameterValues } from "../utils/urlParams";
 
 /* Initial values of SOME of the URL parameters.
    They are getting set in the HashGlobeView via the function `onHashChange`
@@ -36,7 +35,6 @@ export const useUrlParameterStore = defineStore("urlParams", {
       paramLat: undefined as string | undefined,
       paramLon: undefined as string | undefined,
       paramGridType: undefined as string | undefined,
-      paramCatalog: undefined as string | undefined,
       paramLive: undefined as string | undefined,
       paramLevelAuto: undefined as string | undefined,
       paramLevelWhole: undefined as string | undefined,
@@ -93,7 +91,6 @@ export const STORE_PARAM_MAPPING = {
   boundlow: "paramBoundLow",
   boundhigh: "paramBoundHigh",
   gridtype: "paramGridType",
-  catalog: "paramCatalog",
   live: "paramLive",
   levelauto: "paramLevelAuto",
   levelwhole: "paramLevelWhole",
