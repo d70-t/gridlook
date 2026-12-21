@@ -80,6 +80,9 @@ export function histogramHover(
   }
   const constant = low === high;
   const index = Math.floor((constant ? 0.5 : (x - left) / width) * bins.length);
+  if (index < 0 || index >= bins.length) {
+    return null;
+  }
   return {
     ...computeBinTooltip(index, bins, low, high),
     index,

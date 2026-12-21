@@ -281,7 +281,8 @@ input[type="range"]:focus-visible {
   --vs-trailing-icon-color: var(--bulma-link);
 }
 
-:is(.colormap-select, .add-layer-select) [data-select-trigger][aria-expanded="true"],
+:is(.colormap-select, .add-layer-select)
+  [data-select-trigger][aria-expanded="true"],
 :is(.colormap-select, .add-layer-select) [data-select-trigger]:focus-visible {
   box-shadow: rgba(66, 88, 255, 0.25) 0 0 0 3px;
 }

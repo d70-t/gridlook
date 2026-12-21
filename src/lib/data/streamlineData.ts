@@ -8,10 +8,9 @@ import {
   castDataVarToFloat32,
   decodeVariableDataAndGetBounds,
 } from "@/lib/data/variableDecoding.ts";
-import {
-  getVariableGroup,
-  type TStreamlineLevelInfo,
-  type TVectorVariablePair,
+import type {
+  TStreamlineLevelInfo,
+  TVectorVariablePair,
 } from "@/lib/data/vectorField.ts";
 import { resolveVectorMagnitude } from "@/lib/data/vectorMagnitude.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
@@ -21,6 +20,7 @@ import type {
   TSourceLevel,
   TSources,
 } from "@/lib/types/GlobeTypes.ts";
+import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 

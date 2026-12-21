@@ -2,7 +2,7 @@ import KDBush from "kdbush";
 
 import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
-import { normalizeLongitude } from "@/utils/longitude.ts";
+import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 
 export function shouldFlipCartesianTriangle(
   x0: number,
@@ -41,7 +41,9 @@ export function buildSerializedGeoSampleIndexData(
       -90,
       Math.min(90, latitudes[sampleIndex])
     );
-    longitudes[sampleIndex] = normalizeLongitude(longitudes[sampleIndex]);
+    longitudes[sampleIndex] = ProjectionHelper.normalizeLongitude(
+      longitudes[sampleIndex]
+    );
     // NaN corrupts the k-d tree. Samples without a position are indexed at
     // 0/0 to keep ids positional and are skipped by findNearest.
     const hasPosition =

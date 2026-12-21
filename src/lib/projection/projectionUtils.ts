@@ -4,11 +4,10 @@ import {
   geoRobinson,
   geoCylindricalEqualArea,
 } from "d3-geo-projection";
-import { MathUtils } from "three";
 
 import { createAzimuthalHybridRaw } from "./azimuthalHybrid.ts";
 
-import { normalizeLongitude } from "@/utils/longitude.ts";
+import { degToRad, radToDeg } from "@/utils/angles.ts";
 
 export const PROJECTION_TYPES = {
   NEARSIDE_PERSPECTIVE: "nearside_perspective",
@@ -118,14 +117,15 @@ export class ProjectionHelper {
     return d3Projection;
   }
 
+  /** Wrap degrees to [-180, 180), including values several turns from zero. */
   static normalizeLongitude(lon: number): number {
-    return normalizeLongitude(lon);
+    return (((lon % 360) + 540) % 360) - 180;
   }
 
   static cartesianToLatLon(x: number, y: number, z: number) {
     const r = Math.sqrt(x * x + y * y + z * z);
-    const lat = MathUtils.radToDeg(Math.asin(z / r));
-    const lon = MathUtils.radToDeg(Math.atan2(y, x));
+    const lat = radToDeg(Math.asin(z / r));
+    const lon = radToDeg(Math.atan2(y, x));
     return { lat, lon };
   }
 
@@ -168,8 +168,8 @@ export class ProjectionHelper {
     lon: number,
     radius: number
   ): [number, number, number] {
-    const latRad = MathUtils.degToRad(lat);
-    const lonRad = MathUtils.degToRad(lon);
+    const latRad = degToRad(lat);
+    const lonRad = degToRad(lon);
 
     const x = radius * Math.cos(latRad) * Math.cos(lonRad);
     const y = radius * Math.cos(latRad) * Math.sin(lonRad);

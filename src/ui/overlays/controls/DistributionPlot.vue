@@ -355,9 +355,8 @@ function onHover(event: MouseEvent) {
   if (!tooltip) {
     return;
   }
-  const binIndex = tooltip.index;
-  if (hoveredBin.value !== binIndex) {
-    hoveredBin.value = binIndex;
+  if (hoveredBin.value !== tooltip.index) {
+    hoveredBin.value = tooltip.index;
     setChartAnnotations();
     chart?.update("none");
   }

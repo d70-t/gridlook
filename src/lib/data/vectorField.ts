@@ -1,7 +1,11 @@
 import { around, distance } from "geokdbush";
 import KDBush from "kdbush";
 
-import { normalizeLongitude } from "@/utils/longitude.ts";
+import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { getVariableGroup } from "@/utils/variableGroup.ts";
+
+const { normalizeLongitude } = ProjectionHelper;
 
 export type TVectorVariablePair = {
   u: string;
@@ -80,16 +84,8 @@ const VECTOR_PAIR_NAMES = [
   { u: "uo", v: "vo", kind: "uo/vo" },
 ] as const;
 
-const DEGREES_TO_RADIANS = Math.PI / 180;
-const RADIANS_TO_DEGREES = 180 / Math.PI;
-
 const NATIVE_INTERPOLATION_SAMPLE_COUNT = 4;
 const FIELD_BUILD_TIME_SLICE_MS = 8;
-
-export function getVariableGroup(name: string) {
-  const slashIndex = name.lastIndexOf("/");
-  return slashIndex === -1 ? "" : name.slice(0, slashIndex);
-}
 
 function splitVariableName(name: string) {
   const slashIndex = name.lastIndexOf("/");
@@ -313,12 +309,10 @@ function interpolationRadiusKm(
   longitudeMin: number,
   longitudeMax: number
 ) {
-  const longitudeSpan =
-    Math.min(longitudeMax - longitudeMin, 360) * DEGREES_TO_RADIANS;
+  const longitudeSpan = degToRad(Math.min(longitudeMax - longitudeMin, 360));
 
   const latitudeFactor = Math.abs(
-    Math.sin(latitudeMax * DEGREES_TO_RADIANS) -
-      Math.sin(latitudeMin * DEGREES_TO_RADIANS)
+    Math.sin(degToRad(latitudeMax)) - Math.sin(degToRad(latitudeMin))
   );
 
   const areaKm2 = 6_371 ** 2 * longitudeSpan * latitudeFactor;
@@ -393,8 +387,8 @@ function geographicToUnitVector(
   latitude: number,
   longitude: number
 ): TUnitVector {
-  const latitudeRadians = latitude * DEGREES_TO_RADIANS;
-  const longitudeRadians = longitude * DEGREES_TO_RADIANS;
+  const latitudeRadians = degToRad(latitude);
+  const longitudeRadians = degToRad(longitude);
   const cosLatitude = Math.cos(latitudeRadians);
 
   return {
@@ -408,8 +402,8 @@ function unitVectorToGeographic(point: TUnitVector) {
   const normalized = normalizeUnitVector(point);
 
   return {
-    latitude: Math.asin(clamp(normalized.z, -1, 1)) * RADIANS_TO_DEGREES,
-    longitude: Math.atan2(normalized.y, normalized.x) * RADIANS_TO_DEGREES,
+    latitude: radToDeg(Math.asin(clamp(normalized.z, -1, 1))),
+    longitude: radToDeg(Math.atan2(normalized.y, normalized.x)),
   };
 }
 
@@ -466,8 +460,8 @@ function vectorDerivative(
     return undefined;
   }
 
-  const latitude = position.latitude * DEGREES_TO_RADIANS;
-  const longitude = position.longitude * DEGREES_TO_RADIANS;
+  const latitude = degToRad(position.latitude);
+  const longitude = degToRad(position.longitude);
 
   const sinLatitude = Math.sin(latitude);
   const cosLatitude = Math.cos(latitude);
@@ -487,7 +481,7 @@ function vectorDerivative(
   };
 
   const visualScale = 12 / field.referenceSpeed;
-  const derivativeScale = visualScale * DEGREES_TO_RADIANS;
+  const derivativeScale = degToRad(visualScale);
 
   return {
     x: (vector.u * east.x + vector.v * north.x) * derivativeScale,
@@ -740,15 +734,16 @@ export class RegularVectorField implements TStreamlineVectorField {
 
     const latitudeMaximum = clamp(this.latitudeMax, -85, 85);
 
-    const sinLatitudeMinimum = Math.sin(latitudeMinimum * DEGREES_TO_RADIANS);
+    const sinLatitudeMinimum = Math.sin(degToRad(latitudeMinimum));
 
-    const sinLatitudeMaximum = Math.sin(latitudeMaximum * DEGREES_TO_RADIANS);
+    const sinLatitudeMaximum = Math.sin(degToRad(latitudeMaximum));
 
-    const latitude =
+    const latitude = radToDeg(
       Math.asin(
         sinLatitudeMinimum +
           random() * (sinLatitudeMaximum - sinLatitudeMinimum)
-      ) * RADIANS_TO_DEGREES;
+      )
+    );
 
     const longitudeSpan = this.isGlobal
       ? 360
