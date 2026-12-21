@@ -330,54 +330,60 @@ function makeLevelSamples(
   return { lowerOffsets, upperOffsets, fractions };
 }
 
+type TVolumeChannels = {
+  output: Uint8Array;
+  values: Float32Array[];
+  densityFactors: number[];
+  storageChannelCount: number;
+};
+
+function writeInterpolatedVoxel(
+  { output, values, densityFactors }: TVolumeChannels,
+  offset: number,
+  lowerIndex: number,
+  upperIndex: number,
+  fraction: number
+) {
+  for (let channel = 0; channel < values.length; channel++) {
+    const field = values[channel];
+    const lower = field[lowerIndex];
+    const upper = field[upperIndex];
+    let value = 0;
+    if (Number.isFinite(lower)) {
+      value = Number.isFinite(upper)
+        ? lower + (upper - lower) * fraction
+        : lower;
+    } else if (Number.isFinite(upper)) {
+      value = upper;
+    }
+    output[offset + channel] = densityByte(value, densityFactors[channel]);
+  }
+}
+
 function writeLevelColumn(
-  output: Uint8Array,
+  channels: TVolumeChannels,
   columnOffset: number,
-  values: Float32Array[],
   sourceCell: number,
-  levelSamples: TLevelSamples,
-  densityFactors: number[],
-  storageChannelCount: number
+  levelSamples: TLevelSamples
 ) {
   for (let z = 0; z < levelSamples.fractions.length; z++) {
     const lowerIndex = levelSamples.lowerOffsets[z] + sourceCell;
     const upperIndex = levelSamples.upperOffsets[z] + sourceCell;
     const fraction = levelSamples.fractions[z];
-    const voxelOffset = columnOffset + z * storageChannelCount;
-    for (let channel = 0; channel < values.length; channel++) {
-      const field = values[channel];
-      const lowerValue = field[lowerIndex];
-      const upperValue = field[upperIndex];
-      let value = 0;
-      if (!Number.isFinite(lowerValue) && !Number.isFinite(upperValue)) {
-        value = 0;
-      } else if (!Number.isFinite(lowerValue)) {
-        value = upperValue;
-      } else if (!Number.isFinite(upperValue)) {
-        value = lowerValue;
-      } else {
-        value = lowerValue + (upperValue - lowerValue) * fraction;
-      }
-      output[voxelOffset + channel] = densityByte(
-        value,
-        densityFactors[channel]
-      );
-    }
+    const offset = columnOffset + z * channels.storageChannelCount;
+    writeInterpolatedVoxel(channels, offset, lowerIndex, upperIndex, fraction);
   }
 }
 
 // eslint-disable-next-line max-lines-per-function
 function writeHeightColumn(
-  output: Uint8Array,
+  channels: TVolumeChannels,
   columnOffset: number,
   targetHeights: Float32Array,
-  values: Float32Array[],
   heights: Float32Array,
   sourceCell: number,
   sourceCellCount: number,
-  sourceLevelCount: number,
-  densityFactors: number[],
-  storageChannelCount: number
+  sourceLevelCount: number
 ) {
   const firstHeight = heights[sourceCell];
   const lastHeight =
@@ -419,26 +425,8 @@ function writeHeightColumn(
     const upperHeight = heights[upperIndex];
     const span = upperHeight - lowerHeight;
     const fraction = span === 0 ? 0 : (targetHeight - lowerHeight) / span;
-    const voxelOffset = columnOffset + z * storageChannelCount;
-    for (let channel = 0; channel < values.length; channel++) {
-      const field = values[channel];
-      const lowerValue = field[lowerIndex];
-      const upperValue = field[upperIndex];
-      let value = 0;
-      if (!Number.isFinite(lowerValue) && !Number.isFinite(upperValue)) {
-        value = 0;
-      } else if (!Number.isFinite(lowerValue)) {
-        value = upperValue;
-      } else if (!Number.isFinite(upperValue)) {
-        value = lowerValue;
-      } else {
-        value = lowerValue + (upperValue - lowerValue) * fraction;
-      }
-      output[voxelOffset + channel] = densityByte(
-        value,
-        densityFactors[channel]
-      );
-    }
+    const offset = columnOffset + z * channels.storageChannelCount;
+    writeInterpolatedVoxel(channels, offset, lowerIndex, upperIndex, fraction);
   }
 }
 
@@ -493,6 +481,7 @@ export function buildVolumeTexture(
   const densityFactors = valueScales.map(
     (scale) => DENSITY_LOOKUP_MAX_INDEX / scale
   );
+  const channels = { output, values, densityFactors, storageChannelCount };
   const heightRangeUnits = heights ? expectedLength : 0;
   const pixelLookupUnits = dimensions.width * dimensions.height;
   const columnUnits = pixelLookupUnits * dimensions.depth;
@@ -553,28 +542,17 @@ export function buildVolumeTexture(
         );
       } else if (targetHeights && heights) {
         writeHeightColumn(
-          output,
+          channels,
           columnOffset,
           targetHeights,
-          values,
           heights,
           sourceCell,
           sourceCellCount,
-          sourceLevelCount,
-          densityFactors,
-          storageChannelCount
+          sourceLevelCount
         );
         sourceColumnOffsets[sourceCell] = columnOffset;
       } else if (levelSamples) {
-        writeLevelColumn(
-          output,
-          columnOffset,
-          values,
-          sourceCell,
-          levelSamples,
-          densityFactors,
-          storageChannelCount
-        );
+        writeLevelColumn(channels, columnOffset, sourceCell, levelSamples);
         sourceColumnOffsets[sourceCell] = columnOffset;
       }
     }

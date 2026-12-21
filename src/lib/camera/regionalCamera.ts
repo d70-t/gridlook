@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { getGlobeFitCameraDistance } from "./cameraSettings.ts";
+
 function* globeVertices(geometries: THREE.BufferGeometry[]) {
   // Reuse one vector: callers consume each vertex before advancing.
   const point = new THREE.Vector3();
@@ -64,7 +66,6 @@ export function getRegionalCameraPosition(
       1.001 / depth // Keep the farthest vertices above the globe's horizon.
     );
   }
-  const globeDistance =
-    1.05 / Math.sin(Math.atan(Math.min(tanVertical, tanHorizontal)));
+  const globeDistance = getGlobeFitCameraDistance(camera.aspect, camera.fov);
   return distance < globeDistance ? center.multiplyScalar(distance) : null;
 }
