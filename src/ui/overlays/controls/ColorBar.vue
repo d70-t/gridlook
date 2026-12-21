@@ -551,9 +551,8 @@ function onSelHistHover(event: MouseEvent) {
     hoveredSelBin.value = null;
     return;
   }
-  const binIndex = tooltip.index;
-  if (hoveredSelBin.value !== binIndex) {
-    hoveredSelBin.value = binIndex;
+  if (hoveredSelBin.value !== tooltip.index) {
+    hoveredSelBin.value = tooltip.index;
     drawSelectionHistogram();
   }
 }

@@ -54,6 +54,11 @@ it("anchors the tooltip to the selected bin and excludes the right edge", () => 
   expect(histogramHover(120, 120, 0, 50, [1], 0, 10)).toBeNull();
 });
 
+it("rejects a fractional position that rounds past the last bin", () => {
+  // 0.29 < 0.03 + 0.26, but (0.29 - 0.03) / 0.26 rounds to 1.
+  expect(histogramHover(0.29, 0.03, 0.26, 50, [3, 1], 0, 10)).toBeNull();
+});
+
 it("centers the tooltip for a constant histogram", () => {
   expect(histogramHover(199, 100, 100, 50, [0, 7, 0], 4, 4)).toMatchObject({
     index: 1,

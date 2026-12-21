@@ -19,10 +19,7 @@ import {
   getRgbVariableOptions,
   RGB_MAX_DIMENSION_LENGTH,
 } from "@/lib/data/rgbComposite.ts";
-import {
-  getVariableGroup,
-  levelAxesAreIdentical,
-} from "@/lib/data/vectorField.ts";
+import { levelAxesAreIdentical } from "@/lib/data/vectorField.ts";
 import { LAND_SEA_MASK_MODES } from "@/lib/layers/equirectLayer.ts";
 import {
   parseChoroplethBound,
@@ -69,6 +66,7 @@ import RgbControls from "@/ui/overlays/controls/RgbControls.vue";
 import VolumeControls from "@/ui/overlays/controls/VolumeControls.vue";
 import { BasemapTileType, fetchBasemapCatalog } from "@/utils/basemap.ts";
 import { formatValue } from "@/utils/formatValue.ts";
+import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 const props = defineProps<{
   modelInfo?: TModelInfo;

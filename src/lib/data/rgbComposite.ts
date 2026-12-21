@@ -1,10 +1,10 @@
 import { isTimeCoordinate } from "@/lib/data/timeHandling.ts";
-import { getVariableGroup } from "@/lib/data/vectorField.ts";
 import type {
   TDataSource,
   TDimInfo,
   TDimensionRange,
 } from "@/lib/types/GlobeTypes.ts";
+import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 /* An RGB composite shows three slices of one dimension of the current
    variable (e.g. the bands B04/B03/B02 of a `band` dimension), or three
