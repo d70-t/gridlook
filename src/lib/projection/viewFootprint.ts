@@ -23,11 +23,7 @@ const EDGE_BISECTIONS = 12;
 const DEGREES = 180 / Math.PI;
 
 /** The cap of the unit globe a camera sees when the horizon is in view. */
-function globeCap(camera: Camera): TViewFootprint {
-  const { x, y, z } = camera.position;
-  const distance = camera.position.length();
-  const lat = Math.asin(z / distance) * DEGREES;
-  const lon = Math.atan2(y, x) * DEGREES;
+function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
   const radius = Math.acos(Math.min(1, 1 / distance)) * DEGREES;
   const centre = { centreLat: lat, centreLon: lon };
   if (lat + radius >= 90 || lat - radius <= -90) {
@@ -113,6 +109,8 @@ export function viewFootprint(
     };
   };
   if (!helper.isFlat) {
+    const { x, y, z } = camera.position;
+    const { lat, lon } = ProjectionHelper.cartesianToLatLon(x, y, z);
     const lons: number[] = [];
     const lats: number[] = [];
     for (let i = 0; i < SAMPLES_PER_AXIS; i++) {
@@ -122,17 +120,16 @@ export function viewFootprint(
           y: rect.top + (rect.height * j) / (SAMPLES_PER_AXIS - 1),
         });
         if (!geo) {
-          return globeCap(camera);
+          return globeCap(lat, lon, camera.position.length());
         }
         lons.push(geo[0]);
         lats.push(geo[1]);
       }
     }
-    const { x, y, z } = camera.position;
     return {
       ...boundingBox(lons, lats, true),
-      centreLat: Math.asin(z / camera.position.length()) * DEGREES,
-      centreLon: Math.atan2(y, x) * DEGREES,
+      centreLat: lat,
+      centreLon: lon,
     };
   }
 
