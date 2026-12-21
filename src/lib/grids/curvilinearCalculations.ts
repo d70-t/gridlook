@@ -75,7 +75,9 @@ export function detectCurvilinearColumnPeriodicity(
   for (let column = 0; column < sampleCount; column++) {
     const longitude = longitudes[sampleRow * ni + column];
     const nextLongitude = longitudes[sampleRow * ni + column + 1];
-    const spacing = Math.abs(((nextLongitude - longitude + 540) % 360) - 180);
+    const spacing = Math.abs(
+      ProjectionHelper.normalizeLongitude(nextLongitude - longitude)
+    );
     if (spacing > 0) {
       spacingTotal += spacing;
       validSpacingCount++;
@@ -87,7 +89,7 @@ export function detectCurvilinearColumnPeriodicity(
   const firstLongitude = longitudes[sampleRow * ni];
   const lastLongitude = longitudes[sampleRow * ni + ni - 1];
   const wrapGap = Math.abs(
-    ((firstLongitude - lastLongitude + 540) % 360) - 180
+    ProjectionHelper.normalizeLongitude(firstLongitude - lastLongitude)
   );
   return wrapGap < (spacingTotal / validSpacingCount) * 4;
 }
