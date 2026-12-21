@@ -22,6 +22,7 @@ import {
   ZARR_FORMAT,
   type TDataSource,
   type TDatasetSource,
+  type TDimensionSelection,
   type TSources,
   type TZarrFormat,
   type TZarrDggsMetadata,
@@ -295,7 +296,7 @@ export class ZarrDataManager {
   static async getVariableData(
     datasource: TDatasetSource,
     variable: string,
-    selection?: (number | null | zarr.Slice)[]
+    selection?: TDimensionSelection
   ) {
     const array = await this.getVariableInfo(datasource, variable);
     return await this.getVariableDataFromArray(array, selection);
@@ -303,7 +304,7 @@ export class ZarrDataManager {
 
   static getVariableDataFromArray(
     array: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
-    selection?: (number | null | zarr.Slice)[],
+    selection?: TDimensionSelection,
     options?: zarr.GetOptions
   ) {
     if (this.isNetCDFNode(array)) {

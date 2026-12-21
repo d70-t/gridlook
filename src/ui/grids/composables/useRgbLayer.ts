@@ -31,6 +31,7 @@ import type {
   TDataSource,
   TDimInfo,
   TDimensionRange,
+  TDimensionSelection,
 } from "@/lib/types/GlobeTypes.ts";
 import {
   BUILTIN_LAYER_IDS,
@@ -38,8 +39,6 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
-
-type TIndices = (number | null | zarr.Slice)[];
 
 /** An RGBA float image; batches passing the same image share one texture. */
 export type TRgbImage = {
@@ -67,14 +66,14 @@ export type TRgbRequest = (
   | { dimensionIndex: number; channels: TRgbChannels; variables?: undefined }
   | { variables: TRgbVariables }
 ) & {
-  indices: TIndices;
+  indices: TDimensionSelection;
   isCurrent: () => boolean;
 };
 
 export type TRgbLoadResult = { batches: TRgbBatch[]; bounds?: TRgbBounds };
 
 type TRgbContext = {
-  indices: TIndices;
+  indices: TDimensionSelection;
   dimRanges: TDimensionRange[];
   dimInfo: TDimInfo[];
   // the variable the grid shows and the variables next to it
@@ -94,7 +93,7 @@ type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 export type TRgbChannelRead = {
   // undefined: the current variable
   variable?: string;
-  selection: TIndices;
+  selection: TDimensionSelection;
   datavar: TDataVar;
 };
 

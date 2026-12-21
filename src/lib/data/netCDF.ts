@@ -7,7 +7,10 @@ import type * as zarr from "zarrita";
 
 import { splitSourceType } from "@/lib/data/sourceType.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
-import { ZARR_FORMAT } from "@/lib/types/GlobeTypes.ts";
+import {
+  ZARR_FORMAT,
+  type TDimensionSelection,
+} from "@/lib/types/GlobeTypes.ts";
 
 const NETCDF_DTYPE = {
   i1: "int8",
@@ -281,7 +284,7 @@ export async function openNetCDFArray(
 
 export async function getNetCDFArray(
   array: NetCDFArray,
-  selection: (number | null | zarr.Slice)[] = []
+  selection: TDimensionSelection = []
 ) {
   if (selection.length > array.shape.length) {
     throw new Error(

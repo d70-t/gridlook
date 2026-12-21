@@ -8,7 +8,7 @@ import {
 } from "@/lib/data/variableDecoding.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
-import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
 import {
   VOLUME_GRID_TYPES,
   type TProjectedVolumeGrid,
@@ -37,7 +37,7 @@ export async function loadProjectedVolumeGrid(
 
 export type TVolumeDataContext = {
   dimensionNames: string[];
-  indices: (number | null | zarr.Slice)[];
+  indices: TDimensionSelection;
 };
 
 export type TVolumeSource = {

@@ -7,7 +7,6 @@ import { useGridHistogram } from "./useGridHistogram.ts";
 import { useGridOverlays } from "./useGridOverlays.ts";
 import { useGridScene } from "./useGridScene.ts";
 
-import { fetchDimensionDetails } from "@/lib/data/dimensionData.ts";
 import {
   fetchDataVariable,
   getVariableDatasource,
@@ -307,7 +306,6 @@ export function useSharedGridLogic() {
     applyCameraPreset,
     fitCameraToDataset,
     getDataVar,
-    fetchDimensionDetails,
     registerUpdateLOD,
     registerAnimationCallback,
     updateColormap,

@@ -12,6 +12,7 @@ import {
   type TGridHoverLookupResult,
 } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import {
   getRgbChannelReads,
   useRgbLayer,
@@ -24,7 +25,6 @@ import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 import { useStreamlineLayer } from "./composables/useStreamlineLayer.ts";
 import { useVolume } from "./composables/useVolume.ts";
 
-import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
 import {
   coarsestLevel,
   coarsestLevelOf,
@@ -98,11 +98,10 @@ import {
 } from "@/lib/shaders/gridShaders.ts";
 import {
   DggsCompression,
-  type TDimensionRange,
+  type TDimensionSelection,
   type TSources,
 } from "@/lib/types/GlobeTypes.ts";
 import { VOLUME_GRID_TYPES } from "@/lib/volume/volumeGrid.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
 import {
   HOVERED_GRID_POINT_STATUS,
   useGlobeControlStore,
@@ -133,12 +132,14 @@ function getHealpixMissingAndFillValues(
 
 const store = useGlobeControlStore();
 const { logError } = useLog();
-const { varnameSelector, colormap, invertColormap, dimSlidersValues, varinfo } =
-  storeToRefs(store);
+const { varnameSelector, colormap, invertColormap } = storeToRefs(store);
 
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  openRgbVariable,
+} = useGridVariable(() => props.datasources!);
 
 const {
   getScene,
@@ -149,7 +150,6 @@ const {
   applyCameraPreset,
   fitCameraToDataset,
   getDataVar,
-  fetchDimensionDetails,
   updateColormap,
   updateHistogram,
   projectionHelper,
@@ -172,7 +172,7 @@ const healpixGrid = ref<healpixGeo.Grid | null>(null);
 const gridPrepared = ref<boolean>(false);
 
 type TStreamlineContext = {
-  indices: (number | null | zarr.Slice)[];
+  indices: TDimensionSelection;
   grid: healpixGeo.Grid;
   cellCoord?: number[];
 };
@@ -697,7 +697,7 @@ function loadedIndices(grid: healpixGeo.Grid) {
 /** The stored cells with ids in a nested range, and their values. */
 async function fetchCellRange(
   range: { start: number; end: number },
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   variable?: string
 ) {
   const { start, end } = await storedIndices(range);
@@ -724,7 +724,7 @@ async function fetchCellRange(
 async function fetchFaceBlocks(
   faceIndex: number,
   grid: healpixGeo.Grid,
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   variable?: string
 ) {
   const blockLevel = healpixBlockLevel(grid.level);
@@ -753,7 +753,7 @@ async function fetchFaceBlocks(
 }
 
 function fetchHealpixVariableData(
-  selection: (number | zarr.Slice | null)[],
+  selection: TDimensionSelection,
   variable?: string,
   sources = props.datasources!
 ) {
@@ -834,28 +834,6 @@ async function showMagnitude(scalar: TVectorMagnitudeData) {
     }
     return () => textures.forEach((texture) => updateHealpixTexture(texture));
   });
-}
-
-async function prepareDimensionData(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
-) {
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
-  selectedDimensionNames.value = dimensionNames;
-  const { dimensionRanges, indices } = buildDimensionRangesAndIndices(
-    datavar,
-    dimensionNames,
-    paramDimIndices.value,
-    paramDimMinBounds.value,
-    paramDimMaxBounds.value,
-    dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-    [datavar.shape.length - 1],
-    varinfo.value?.dimRanges
-  );
-
-  return { dimensionRanges, indices };
 }
 
 function makeHealpixVectorField(
@@ -1049,19 +1027,6 @@ async function updateStreamlines(
   }
 }
 
-async function getDimensionValues(
-  dimensionRanges: TDimensionRange[],
-  indices: (number | zarr.Slice | null)[]
-) {
-  const dimValues = await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
-  return dimValues;
-}
-
 function disposeHealpixMesh(batchIndex: number, target = mainMeshes) {
   const mesh = target[batchIndex];
   if (!mesh) {
@@ -1177,7 +1142,7 @@ async function processHealpixChunks(
   datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
   cells: number[] | undefined,
   grid: healpixGeo.Grid,
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   deferDisplay: boolean,
   isCurrent: () => boolean,
   // the backdrop reads another level, whole
@@ -1257,7 +1222,7 @@ async function processHealpixChunks(
 
 /** Load the coarsest level at the selected slice, unless it is on screen. */
 async function loadBackdrop(
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   isCurrent: () => boolean
 ) {
   const sources = props.datasources!;
@@ -1393,14 +1358,6 @@ async function readRgbFaceChannel(
   return { values, bounds, cells };
 }
 
-function openRgbVariable(variable: string) {
-  return ZarrDataManager.getVariableInfo(
-    ZarrDataManager.getDatasetSource(props.datasources!, varnameSelector.value),
-    variable,
-    props.datasources!.zarr_format
-  );
-}
-
 function healpixHoverLookup(
   lat: number,
   lon: number
@@ -1463,7 +1420,13 @@ async function fetchAndRenderData(
   // A level loaded by view never reads its whole `cell` coordinate.
   const cellCoord = loadedBlocks ? undefined : await getCells();
   fitCameraToCells(grid, cellCoord);
-  const { dimensionRanges, indices } = await prepareDimensionData(datavar);
+  const dimensionNames = await getDimensionNames();
+  selectedDimensionNames.value = dimensionNames;
+  const { dimensionRanges, indices } = buildDimensions(
+    datavar,
+    dimensionNames,
+    [datavar.shape.length - 1]
+  );
   const cellRanges = loadedBlocks && (await loadedIndices(grid));
   store.requestedDimRanges = dimensionRanges;
   store.requestedSpatialRanges = cellRanges

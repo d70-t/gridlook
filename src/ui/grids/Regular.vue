@@ -11,6 +11,7 @@ import type {
   TGeoSampleIndex,
 } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import {
   getRgbChannelReads,
   useRgbLayer,
@@ -37,10 +38,7 @@ import {
   projectXYGridToLonLat,
 } from "@/lib/data/coordinateVariables.ts";
 import { downsampleDataTexture } from "@/lib/data/dataTexture.ts";
-import {
-  buildDimensionRangesAndIndices,
-  transposeLastTwoDimensions,
-} from "@/lib/data/dimensionHandling.ts";
+import { transposeLastTwoDimensions } from "@/lib/data/dimensionHandling.ts";
 import {
   coarsestLevel,
   coarsestLevelOf,
@@ -97,12 +95,11 @@ import {
   makeGpuProjectedTextureMaterial,
   updateProjectionUniforms,
 } from "@/lib/shaders/gridShaders.ts";
-import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
 import {
   VOLUME_GRID_TYPES,
   type TProjectedVolumeGrid,
 } from "@/lib/volume/volumeGrid.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import { ToastType, useToast } from "@/ui/common/useToast.ts";
@@ -115,12 +112,14 @@ const props = defineProps<{
 const store = useGlobeControlStore();
 const { logError } = useLog();
 const { addToast } = useToast();
-const { dimSlidersValues, colormap, varnameSelector, invertColormap, varinfo } =
-  storeToRefs(store);
+const { colormap, varnameSelector, invertColormap } = storeToRefs(store);
 
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  openRgbVariable,
+} = useGridVariable(() => props.datasources!);
 
 const {
   getScene,
@@ -131,7 +130,6 @@ const {
   applyCameraPreset,
   fitCameraToDataset,
   getDataVar,
-  fetchDimensionDetails,
   updateColormap,
   updateHistogram,
   projectionHelper,
@@ -165,7 +163,7 @@ let projectedGrid: TProjectedVolumeGrid | undefined;
 // Converts native axis coordinates (rotated pole or projected x/y) to lon/lat
 let nativeProjection: TProjectionConverter | undefined;
 const selectedDimensionNames = ref<string[]>([]);
-let lastStreamlineIndices: (number | null | zarr.Slice)[] | undefined;
+let lastStreamlineIndices: TDimensionSelection | undefined;
 let lastDatavar: zarr.Array<zarr.DataType, zarr.AsyncReadable> | undefined;
 let streamlineRequestRevision = 0;
 let cachedMagnitude: TVectorMagnitudeData | undefined;
@@ -385,10 +383,7 @@ async function getDefaultAnchorCRS(dimensions: string[]) {
 
 // eslint-disable-next-line max-lines-per-function
 async function getDims() {
-  const dimensions = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
+  const dimensions = await getDimensionNames();
   selectedDimensionNames.value = dimensions;
   isLonLatOrder = hasTrailingLonLatDimensions(dimensions);
 
@@ -1083,38 +1078,8 @@ function nearestLonIndex(lons: Float32Array, target: number): number {
   return dist <= altDist ? idx : altIdx;
 }
 
-async function buildDimensionConfig(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
-) {
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
-  const excludedDims = isLatOnly.value
-    ? [datavar.shape.length - 1]
-    : [datavar.shape.length - 2, datavar.shape.length - 1];
-  return buildDimensionRangesAndIndices(
-    datavar,
-    dimensionNames,
-    paramDimIndices.value,
-    paramDimMinBounds.value,
-    paramDimMaxBounds.value,
-    dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-    excludedDims,
-    varinfo.value?.dimRanges
-  );
-}
-
-function openRgbVariable(variable: string) {
-  return ZarrDataManager.getVariableInfo(
-    ZarrDataManager.getDatasetSource(props.datasources!, varnameSelector.value),
-    variable,
-    props.datasources!.zarr_format
-  );
-}
-
 function fetchRegularGridVariableData(
-  selection: (number | null | zarr.Slice)[],
+  selection: TDimensionSelection,
   variable = varnameSelector.value
 ) {
   return getLatLonOrderedData({
@@ -1145,7 +1110,7 @@ function windowRanges(dimensionCount: number) {
 
 /** The loaded cells of the selected slice, row by row. */
 async function fetchLoadedData(
-  indices: (number | null | zarr.Slice)[],
+  indices: TDimensionSelection,
   variable?: string
 ) {
   if (gridWindow === undefined) {
@@ -1216,7 +1181,7 @@ function updateMeshMaterials(rawData: Float32Array) {
 }
 
 /** Load the coarsest level at the selected slice, unless it is on screen. */
-async function loadBackdrop(indices: (number | null | zarr.Slice)[]) {
+async function loadBackdrop(indices: TDimensionSelection) {
   const sources = props.datasources!;
   const level = coarsestLevel(sources.levels);
   if (
@@ -1354,7 +1319,7 @@ function selectedVectorPair() {
 
 // eslint-disable-next-line max-lines-per-function
 async function updateStreamlines(
-  selectedIndices: (number | null | zarr.Slice)[],
+  selectedIndices: TDimensionSelection,
   reuseCached = false
 ) {
   const requestRevision = ++streamlineRequestRevision;
@@ -1480,7 +1445,14 @@ async function fetchAndRenderData(
   datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
   isCurrent: () => boolean
 ) {
-  const { dimensionRanges, indices } = await buildDimensionConfig(datavar);
+  const dimensionNames = await getDimensionNames();
+  const { dimensionRanges, indices } = buildDimensions(
+    datavar,
+    dimensionNames,
+    isLatOnly.value
+      ? [datavar.shape.length - 1]
+      : [datavar.shape.length - 2, datavar.shape.length - 1]
+  );
   store.requestedDimRanges = dimensionRanges;
   store.requestedSpatialRanges = windowRanges(dimensionRanges.length);
 
@@ -1509,12 +1481,7 @@ async function fetchAndRenderData(
   if (!isCurrent()) {
     return;
   }
-  const dimInfo = await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
+  const dimInfo = await getDimensionValues(dimensionRanges, indices);
 
   const scalarInfo = {
     attrs: datavar.attrs,

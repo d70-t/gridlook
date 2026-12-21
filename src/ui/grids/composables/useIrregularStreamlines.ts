@@ -17,7 +17,7 @@ import {
   type TVectorMagnitudeData,
 } from "@/lib/data/vectorMagnitude.ts";
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
-import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 
@@ -27,7 +27,7 @@ export type TIrregularStreamlineContext = {
   latitudes: Float32Array;
   longitudes: Float32Array;
   dimensionNames: string[];
-  indices: (number | null | zarr.Slice)[];
+  indices: TDimensionSelection;
   spatialDimensionNames: string[];
 };
 
