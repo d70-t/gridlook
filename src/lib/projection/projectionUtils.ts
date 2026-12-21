@@ -8,6 +8,8 @@ import { MathUtils } from "three";
 
 import { createAzimuthalHybridRaw } from "./azimuthalHybrid.ts";
 
+import { normalizeLongitude } from "@/utils/longitude.ts";
+
 export const PROJECTION_TYPES = {
   NEARSIDE_PERSPECTIVE: "nearside_perspective",
   MERCATOR: "mercator",
@@ -117,7 +119,7 @@ export class ProjectionHelper {
   }
 
   static normalizeLongitude(lon: number): number {
-    return (((lon % 360) + 540) % 360) - 180;
+    return normalizeLongitude(lon);
   }
 
   static cartesianToLatLon(x: number, y: number, z: number) {

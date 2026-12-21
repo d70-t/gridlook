@@ -182,6 +182,10 @@ export type TLayerEntry = {
   geojsonSourceUrl?: string;
 };
 
+export function getGeoJsonStyle(layer: TLayerEntry) {
+  return layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
+}
+
 export type TVolumeSelection = {
   variable: string;
   color: string;

@@ -14,6 +14,7 @@ import {
   type TDimensionSelection,
   type TZarrFormat,
 } from "@/lib/types/GlobeTypes.ts";
+import { toError } from "@/utils/errorHandling.ts";
 
 export type TGridDataRequest = {
   source: TDatasetSource;
@@ -38,10 +39,6 @@ function rejectPendingRequests(error: Error) {
     pending.reject(error);
   }
   pendingRequests.clear();
-}
-
-function toError(error: unknown) {
-  return error instanceof Error ? error : new Error(String(error));
 }
 
 function handleWorkerMessage(message: unknown) {

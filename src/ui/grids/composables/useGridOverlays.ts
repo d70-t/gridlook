@@ -51,7 +51,7 @@ import {
 } from "@/lib/shaders/gridShaders.ts";
 import {
   COASTLINE_RESOLUTIONS,
-  GEOJSON_LAYER_STYLE_DEFAULTS,
+  getGeoJsonStyle,
   GRATICULE_SPACINGS,
   LAYER_KINDS,
   LAYER_OPACITY,
@@ -573,10 +573,6 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
         applyLayerStackPosition(child, renderOrder);
       }
     }
-  }
-
-  function getGeoJsonStyle(entry: TLayerEntry) {
-    return entry.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
   }
 
   // GeoJSON layers lie on the globe surface, like the coastlines, so they do

@@ -3,6 +3,8 @@ import { Vector3, type Camera } from "three";
 import { screenToGeo, type TViewport } from "./distanceScale.ts";
 import type { ProjectionHelper } from "./projectionUtils.ts";
 
+import { normalizeLongitude } from "@/utils/longitude.ts";
+
 /** Lat/lon box (degrees) holding the part of the surface the camera sees. */
 export type TViewFootprint = {
   latMin: number;
@@ -21,10 +23,6 @@ type TScreenPoint = { x: number; y: number };
 const SAMPLES_PER_AXIS = 9;
 const EDGE_BISECTIONS = 12;
 const DEGREES = 180 / Math.PI;
-
-function normalizeLon(lon: number) {
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
-}
 
 /** The cap of the unit globe a camera sees when the horizon is in view. */
 function globeCap(camera: Camera): TViewFootprint {
@@ -48,7 +46,7 @@ function globeCap(camera: Camera): TViewFootprint {
   return {
     latMin: lat - radius,
     latMax: lat + radius,
-    lonStart: normalizeLon(lon - halfSpan),
+    lonStart: normalizeLongitude(lon - halfSpan),
     lonSpan: 2 * halfSpan,
     ...centre,
   };
@@ -56,7 +54,7 @@ function globeCap(camera: Camera): TViewFootprint {
 
 /** The shortest arc holding every longitude, as its western edge and extent. */
 export function longitudeArc(lons: number[]) {
-  const sorted = lons.map(normalizeLon).sort((a, b) => a - b);
+  const sorted = lons.map(normalizeLongitude).sort((a, b) => a - b);
   let gap = sorted[0] + 360 - sorted[sorted.length - 1];
   let start = sorted[0];
   for (let index = 1; index < sorted.length; index++) {
@@ -215,6 +213,8 @@ export function viewFootprint(
   return {
     ...box,
     centreLat: below ? below[1] : (box.latMin + box.latMax) / 2,
-    centreLon: below ? below[0] : normalizeLon(box.lonStart + box.lonSpan / 2),
+    centreLon: below
+      ? below[0]
+      : normalizeLongitude(box.lonStart + box.lonSpan / 2),
   };
 }

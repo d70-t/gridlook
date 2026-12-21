@@ -74,19 +74,12 @@ export function parseCatalog(data: unknown): TCatalog | null {
   return { type: data.type, title: data.title, datasets };
 }
 
-function newAbortSignal(timeoutMs: number) {
-  const abortController = new AbortController();
-  setTimeout(() => abortController.abort(), timeoutMs || 0);
-
-  return abortController.signal;
-}
-
 export async function fetchCatalog(url: string): Promise<TCatalog | null> {
   try {
     const response = await axios.get(
       withXsrfToken(url, document.cookie, location.href),
       {
-        signal: newAbortSignal(5000), //Aborts request after 5 seconds
+        signal: AbortSignal.timeout(5000),
       }
     );
     return parseCatalog(response.data);

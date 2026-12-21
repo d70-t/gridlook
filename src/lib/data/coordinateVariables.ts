@@ -17,9 +17,11 @@ import {
   decodeVariableChunkInPlace,
   decodeVariableDataAndGetBounds,
 } from "./variableDecoding.ts";
+import { getVariableGroup } from "./vectorField.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
 
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import { normalizeLongitude } from "@/utils/longitude.ts";
 
 const WGS84 = "EPSG:4326";
 
@@ -529,11 +531,6 @@ type TLatLonNames = {
   longitudeName: string | null;
 };
 
-function getVariableGroup(variable: string) {
-  const lastSlashIndex = variable.lastIndexOf("/");
-  return lastSlashIndex === -1 ? "" : variable.slice(0, lastSlashIndex);
-}
-
 function getVariableLocalName(variable: string) {
   const lastSlashIndex = variable.lastIndexOf("/");
   return lastSlashIndex === -1 ? variable : variable.slice(lastSlashIndex + 1);
@@ -907,7 +904,7 @@ function getLonLatDistance(
   lon2: number,
   lat2: number
 ) {
-  const deltaLon = ((((lon1 - lon2) % 360) + 540) % 360) - 180;
+  const deltaLon = normalizeLongitude(lon1 - lon2);
   return Math.hypot(lat1 - lat2, deltaLon * Math.cos((lat1 * Math.PI) / 180));
 }
 

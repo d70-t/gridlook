@@ -1,5 +1,3 @@
-import * as zarr from "zarrita";
-
 import { currentLevel } from "./levels.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
 
@@ -12,15 +10,6 @@ export function getVariableDatasource(
   return currentLevel(datasources)?.datasources[varname];
 }
 
-export async function fetchDataVariable(
-  varname: string,
-  datasources: TSources
-): Promise<zarr.Array<zarr.DataType, zarr.AsyncReadable> | undefined> {
-  if (!getVariableDatasource(datasources, varname)) {
-    return undefined;
-  }
-  return await ZarrDataManager.getVariableInfoByDatasetSources(
-    datasources,
-    varname
-  );
+export function fetchDataVariable(varname: string, datasources: TSources) {
+  return ZarrDataManager.getVariableInfoByDatasetSources(datasources, varname);
 }

@@ -9,6 +9,8 @@ import type {
   TGridWorkerBatch,
 } from "./gridWorkerTypes.ts";
 
+import { toError } from "@/utils/errorHandling.ts";
+
 type TGridGeometryBuildCallbacks<TMetadata, TBatch> = {
   onMetadata: (metadata: TMetadata) => void;
   onBatch: (batch: TBatch) => void;
@@ -68,10 +70,6 @@ export function createGridGeometryWorkerClient<
   let activeBuild: TActiveBuild<TMetadata, TBatch, THoverIndex> | null = null;
   let nextRequestId = 0;
   let worker: Worker | null = null;
-
-  function toError(error: unknown) {
-    return error instanceof Error ? error : new Error(String(error));
-  }
 
   function terminate() {
     if (activeBuild) {

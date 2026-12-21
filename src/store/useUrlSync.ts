@@ -11,7 +11,7 @@ import {
 import { formatLayersParam, type TLayerUrlEntry } from "./layerUrlState.ts";
 import { useUrlParameterStore } from "./paramStore.ts";
 import {
-  GEOJSON_LAYER_STYLE_DEFAULTS,
+  getGeoJsonStyle,
   LAYER_KINDS,
   useGlobeControlStore,
   type TGlobeControlStoreKeys,
@@ -163,7 +163,7 @@ function getLayerUrlEntry(
             visible,
             opacity,
             url: layer.geojsonSourceUrl,
-            style: layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS,
+            style: getGeoJsonStyle(layer),
           }
         : undefined;
     default:
