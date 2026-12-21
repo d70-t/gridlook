@@ -96,10 +96,11 @@ function findGaussianReducedPoint(
   const count = grid.rowPointCounts[row];
   const spacing = 360 / count;
   const firstLongitude = grid.rowFirstLongitudes[row];
-  const column =
-    Math.floor(
-      ((((lon - firstLongitude + spacing / 2) % 360) + 360) % 360) / spacing
-    ) % count;
+  const offset = ProjectionHelper.normalizeLongitude(
+    lon - firstLongitude + spacing / 2,
+    0
+  );
+  const column = Math.floor(offset / spacing) % count;
   return {
     index: grid.rowOffsets[row] + column,
     lat: rowLatitudes[row],

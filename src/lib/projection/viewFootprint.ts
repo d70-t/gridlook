@@ -53,7 +53,7 @@ function globeCap(camera: Camera): TViewFootprint {
 /** The shortest arc holding every longitude, as its western edge and extent. */
 export function longitudeArc(lons: number[]) {
   const sorted = lons
-    .map(ProjectionHelper.normalizeLongitude)
+    .map((lon) => ProjectionHelper.normalizeLongitude(lon))
     .sort((a, b) => a - b);
   let gap = sorted[0] + 360 - sorted[sorted.length - 1];
   let start = sorted[0];

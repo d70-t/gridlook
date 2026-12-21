@@ -570,8 +570,7 @@ function generateGridIndices(latCount: number, lonCount: number) {
 }
 
 function normalizeLongitudes(longitudes: Float32Array): Float32Array {
-  // Normalize longitudes to [0, 360)
-  return Float32Array.from(longitudes, (lon) => ((lon % 360) + 360) % 360);
+  return longitudes.map((lon) => ProjectionHelper.normalizeLongitude(lon, 0));
 }
 
 function subsampleCoords(
