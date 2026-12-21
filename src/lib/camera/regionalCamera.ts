@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { getGlobeFitCameraDistance } from "./cameraSettings.ts";
 
 import { degToRad } from "@/utils/angles.ts";
+import { geographicToUnitVector } from "@/utils/earth.ts";
 
 function* globeVertices(geometries: THREE.BufferGeometry[]) {
   // Reuse one vector: callers consume each vertex before advancing.
@@ -22,13 +23,8 @@ function* globeVertices(geometries: THREE.BufferGeometry[]) {
       ) {
         continue;
       }
-      const latitude = degToRad(lat);
-      const longitude = degToRad(lon);
-      yield point.set(
-        Math.cos(latitude) * Math.cos(longitude),
-        Math.cos(latitude) * Math.sin(longitude),
-        Math.sin(latitude)
-      );
+      geographicToUnitVector(lat, lon, point);
+      yield point;
     }
   }
 }

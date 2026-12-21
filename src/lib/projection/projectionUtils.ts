@@ -7,7 +7,8 @@ import {
 
 import { createAzimuthalHybridRaw } from "./azimuthalHybrid.ts";
 
-import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { radToDeg } from "@/utils/angles.ts";
+import { geographicToUnitVector } from "@/utils/earth.ts";
 
 export const PROJECTION_TYPES = {
   NEARSIDE_PERSPECTIVE: "nearside_perspective",
@@ -45,6 +46,8 @@ export function isAzimuthalProjectionType(type: TProjectionType) {
     type === PROJECTION_TYPES.AZIMUTHAL_HYBRID
   );
 }
+
+const globePoint = { x: 0, y: 0, z: 0 };
 
 export class ProjectionHelper {
   readonly type: TProjectionType;
@@ -172,14 +175,8 @@ export class ProjectionHelper {
     lon: number,
     radius: number
   ): [number, number, number] {
-    const latRad = degToRad(lat);
-    const lonRad = degToRad(lon);
-
-    const x = radius * Math.cos(latRad) * Math.cos(lonRad);
-    const y = radius * Math.cos(latRad) * Math.sin(lonRad);
-    const z = radius * Math.sin(latRad);
-
-    return [x, y, z];
+    const { x, y, z } = geographicToUnitVector(lat, lon, globePoint);
+    return [radius * x, radius * y, radius * z];
   }
 
   private projectMercator(
