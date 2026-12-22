@@ -40,6 +40,22 @@ it("falls back on invalid input and always keeps the grid", () => {
   ).toBe("mask,1,1,moon;coastlines;grid");
 });
 
+it("keeps the point sizes of the data grid and ignores invalid ones", () => {
+  const param = "coastlines;grid,1,1,2.5,0.35";
+  expect(formatLayersParam(parseLayersParam(param))).toBe(param);
+  expect(parseLayersParam(param)[1]).toEqual({
+    kind: "grid",
+    visible: true,
+    opacity: 1,
+    pointSizeScale: 2.5,
+    pointDensityScaling: 0.35,
+  });
+  expect(parseLayersParam("grid,1,1,99,-1")[0]).toMatchObject({
+    pointSizeScale: 1,
+    pointDensityScaling: 0,
+  });
+});
+
 it("translates legacy mask parameters in the old layer order", () => {
   expect(legacyMaskToLayersParam("land", undefined)).toBe(
     "coastlines;mask,1,1,versatiles-osm,0,1,0;grid"

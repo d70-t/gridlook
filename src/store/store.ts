@@ -124,6 +124,23 @@ export const GEOJSON_POINT_SIZE = {
   DEFAULT: 6,
 } as const;
 
+// largest points of an irregular grid, relative to their automatic size
+export const POINT_SIZE_SCALE = {
+  MIN: 0.25,
+  MAX: 5,
+  STEP: 0.25,
+  DEFAULT: 1,
+} as const;
+
+// how much smaller the points of an irregular grid get where they are dense:
+// 0 not at all, 1 in proportion to the local point spacing
+export const POINT_DENSITY_SCALING = {
+  MIN: 0,
+  MAX: 1,
+  STEP: 0.05,
+  DEFAULT: 0,
+} as const;
+
 export type TGeoJsonLayerStyle = {
   // polygons and points
   fillColor: string;
@@ -334,6 +351,8 @@ export const useGlobeControlStore = defineStore("globeControl", {
       posterizeLevels: 0 as number,
       hideLowerBound: false,
       hideUpperBound: false,
+      pointSizeScale: POINT_SIZE_SCALE.DEFAULT as number,
+      pointDensityScaling: POINT_DENSITY_SCALING.DEFAULT as number,
       userBoundsLow: undefined as number | undefined,
       userBoundsHigh: undefined as number | undefined,
       dimSlidersValues: [] as (number | null)[],
