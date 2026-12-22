@@ -20,10 +20,6 @@ import VariableSelector from "./controls/VariableSelector.vue";
 import type { T_GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
 import { hasLevels, isSameVariable } from "@/lib/data/levels.ts";
 import { getDefaultRange } from "@/lib/data/variableDecoding.ts";
-import {
-  PROJECTION_TYPES,
-  type TProjectionType,
-} from "@/lib/projection/projectionUtils.ts";
 import type {
   TBounds,
   TModelInfo,
@@ -32,7 +28,6 @@ import type {
 import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { MOBILE_BREAKPOINT } from "@/ui/common/viewConstants.ts";
-import { clampFiniteOrZero } from "@/utils/math.ts";
 
 const props = defineProps<{
   modelInfo?: TModelInfo;
@@ -65,7 +60,6 @@ const {
   varinfo,
   userBoundsLow,
   userBoundsHigh,
-  projectionCenter,
   loading,
 } = storeToRefs(store);
 
@@ -85,9 +79,6 @@ const {
   paramPosterizeLevels,
   paramHideLowerBound,
   paramHideUpperBound,
-  paramProjection,
-  paramLat,
-  paramLon,
   paramBoundLow,
   paramBoundHigh,
 } = storeToRefs(urlParameterStore);
@@ -312,20 +303,7 @@ function initFromParams() {
   if (paramHideUpperBound.value === "true") {
     store.hideUpperBound = true;
   }
-  if (paramProjection.value) {
-    const projection = paramProjection.value as TProjectionType;
-    if (Object.values(PROJECTION_TYPES).includes(projection)) {
-      store.projectionMode = projection;
-    }
-  }
-  if (paramLat.value || paramLon.value) {
-    const lat = parseFloat(paramLat.value ?? "0");
-    const lon = parseFloat(paramLon.value ?? "0");
-    projectionCenter.value = {
-      lat: clampFiniteOrZero(lat, -90, 90),
-      lon: clampFiniteOrZero(lon, -180, 180),
-    };
-  }
+  store.applyProjectionParams(urlParameterStore);
   if (paramBoundHigh.value && paramBoundLow.value) {
     const low = parseFloat(paramBoundLow.value);
     const high = parseFloat(paramBoundHigh.value);

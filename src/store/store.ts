@@ -40,7 +40,7 @@ import {
 } from "@/utils/basemap.ts";
 import type { TCatalog } from "@/utils/catalog.ts";
 import type { THistogramSummary } from "@/utils/histogram.ts";
-import { clamp } from "@/utils/math.ts";
+import { clamp, clampFiniteOrZero } from "@/utils/math.ts";
 
 export const HOVERED_GRID_POINT_STATUS = {
   VALUE: "value",
@@ -443,6 +443,28 @@ export const useGlobeControlStore = defineStore("globeControl", {
     },
   },
   actions: {
+    applyProjectionParams({
+      paramProjection,
+      paramLat,
+      paramLon,
+    }: {
+      paramProjection?: string;
+      paramLat?: string;
+      paramLon?: string;
+    }) {
+      const projection = Object.values(PROJECTION_TYPES).find(
+        (mode) => mode === paramProjection
+      );
+      if (projection) {
+        this.projectionMode = projection;
+      }
+      if (paramLat || paramLon) {
+        this.projectionCenter = {
+          lat: clampFiniteOrZero(parseFloat(paramLat ?? "0"), -90, 90),
+          lon: clampFiniteOrZero(parseFloat(paramLon ?? "0"), -180, 180),
+        };
+      }
+    },
     signifyDatasetChange() {
       if (this.newDatasetSignifier % 2 === 0) {
         this.newDatasetSignifier += 2;

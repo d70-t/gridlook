@@ -43,25 +43,12 @@ export const useUrlParameterStore = defineStore("urlParams", {
   },
   actions: {
     resetExceptCamera() {
-      const keysToKeep = [
-        "paramCameraPx",
-        "paramCameraPy",
-        "paramCameraAlt",
-        "paramCameraBearing",
-      ] as const;
-      const state = this as Record<keyof typeof this.$state, unknown>;
-      const saved = Object.fromEntries(
-        keysToKeep.map((k) => {
-          const val = state[k];
-          // Deep-clone to avoid restoring stale object references
-          return [
-            k,
-            val !== null && typeof val === "object"
-              ? JSON.parse(JSON.stringify(val))
-              : val,
-          ];
-        })
-      );
+      const saved = {
+        paramCameraPx: this.paramCameraPx,
+        paramCameraPy: this.paramCameraPy,
+        paramCameraAlt: this.paramCameraAlt,
+        paramCameraBearing: this.paramCameraBearing,
+      };
       this.$reset();
       this.$patch(saved);
     },
