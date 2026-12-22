@@ -212,7 +212,7 @@ export function regularWindow(
   };
 }
 
-function contains(outer: TAxisRange, inner: TAxisRange) {
+export function containsAxisRange(outer: TAxisRange, inner: TAxisRange) {
   return outer.start <= inner.start && inner.end <= outer.end;
 }
 
@@ -222,10 +222,10 @@ function contains(outer: TAxisRange, inner: TAxisRange) {
  */
 export function windowCovers(loaded: TRegularWindow, needed: TRegularWindow) {
   return (
-    (loaded.lonStep === 1 || contains(needed.lon[0], loaded.lon[0])) &&
-    contains(loaded.lat, needed.lat) &&
+    (loaded.lonStep === 1 || containsAxisRange(needed.lon[0], loaded.lon[0])) &&
+    containsAxisRange(loaded.lat, needed.lat) &&
     needed.lon.every((range) =>
-      loaded.lon.some((candidate) => contains(candidate, range))
+      loaded.lon.some((candidate) => containsAxisRange(candidate, range))
     )
   );
 }

@@ -1,5 +1,6 @@
 import {
   axisRange,
+  containsAxisRange,
   shrink,
   type TAxis,
   type TAxisRange,
@@ -252,14 +253,13 @@ export function projectedWindow(
   };
 }
 
-function contains(outer: TAxisRange, inner: TAxisRange) {
-  return outer.start <= inner.start && inner.end <= outer.end;
-}
-
 /** Whether `loaded` holds every cell of `needed`. */
 export function projectedWindowCovers(
   loaded: TProjectedWindow,
   needed: TProjectedWindow
 ) {
-  return contains(loaded.y, needed.y) && contains(loaded.x, needed.x);
+  return (
+    containsAxisRange(loaded.y, needed.y) &&
+    containsAxisRange(loaded.x, needed.x)
+  );
 }
