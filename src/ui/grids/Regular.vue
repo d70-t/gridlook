@@ -103,7 +103,7 @@ import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import { ToastType, useToast } from "@/ui/common/useToast.ts";
 import { nearestIndex } from "@/utils/array.ts";
-import { normalizeLongitude } from "@/utils/earth.ts";
+import { isGlobalLongitudeAxis, normalizeLongitude } from "@/utils/earth.ts";
 
 const props = defineProps<{
   datasources?: TSources;
@@ -472,22 +472,6 @@ function hasProjectedNativeAxes() {
   return isProjectedGrid.value && nativeProjection !== undefined;
 }
 
-function isLongitudeGlobal(longitudes: Float32Array): boolean {
-  const n = longitudes.length;
-  if (n < 2) {
-    return false;
-  }
-
-  // Use unwrapped longitudes to check span
-  const span = Math.abs(longitudes[n - 1] - longitudes[0]);
-
-  // Estimate the grid spacing
-  const avgDelta = span / (n - 1);
-
-  // Check if span + one grid cell covers 360°
-  return span + avgDelta > 359.5;
-}
-
 function generateBatchVerticesAndUVs(
   latitudes: Float32Array,
   longitudes: Float32Array,
@@ -639,7 +623,7 @@ function getRegularGridParameters(
     latitudeValues = Float32Array.from(latitudeValues).reverse();
   }
 
-  const isGlobal = !hasProjectedAxes && isLongitudeGlobal(lons);
+  const isGlobal = !hasProjectedAxes && isGlobalLongitudeAxis(lons);
   const textureLonCount = longitudeValues.length;
   const originalLatCount = latitudeValues.length;
   const textureExportMetadata = getRegularTextureExportMetadata(
@@ -922,7 +906,7 @@ async function loadRgbComposite(request: TRgbRequest) {
     width: red.texWidth,
     height: red.texHeight,
     wrapRepeat:
-      !hasProjectedNativeAxes() && isLongitudeGlobal(longitudes.value),
+      !hasProjectedNativeAxes() && isGlobalLongitudeAxis(longitudes.value),
   };
   return {
     batches: meshes.map((mesh, batchIndex) => ({
@@ -941,7 +925,7 @@ function makeMaterial(
 ) {
   const texture = createRegularTexture(
     rawData,
-    !hasProjectedNativeAxes() && isLongitudeGlobal(lons),
+    !hasProjectedNativeAxes() && isGlobalLongitudeAxis(lons),
     lats.length,
     lons.length
   );
@@ -1209,7 +1193,8 @@ function removeBackdrop() {
 /** Draw the coarsest level under a level that leaves part of the view empty. */
 function showBackdrop(frame: TBackdropFrame | undefined) {
   const wanted =
-    frame && (gridWindow !== undefined || !isLongitudeGlobal(levelLongitudes))
+    frame &&
+    (gridWindow !== undefined || !isGlobalLongitudeAxis(levelLongitudes))
       ? frame
       : undefined;
   if (backdrop?.userData.key === wanted?.key) {

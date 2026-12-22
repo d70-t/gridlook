@@ -2,9 +2,20 @@ import { expect, it } from "vitest";
 
 import {
   geographicToUnitVector,
+  isGlobalLongitudeAxis,
   nearestEquivalentLongitude,
   normalizeLongitude,
 } from "@/utils/earth.ts";
+
+it("detects global longitude axes in either order using the mean cell width", () => {
+  expect(isGlobalLongitudeAxis([0, 90, 180, 270])).toBe(true);
+  expect(isGlobalLongitudeAxis([270, 180, 90, 0])).toBe(true);
+  expect(isGlobalLongitudeAxis([10, 20, 30])).toBe(false);
+  expect(isGlobalLongitudeAxis([0, 179.75])).toBe(false);
+  expect(isGlobalLongitudeAxis([0, 179.76])).toBe(true);
+  expect(isGlobalLongitudeAxis([0])).toBe(false);
+  expect(isGlobalLongitudeAxis([])).toBe(false);
+});
 
 it("unwraps to the nearest turn and prefers east only at a tie", () => {
   expect(nearestEquivalentLongitude(-179, 179)).toBe(181);

@@ -4,6 +4,7 @@ import KDBush from "kdbush";
 import { degToRad, radToDeg } from "@/utils/angles.ts";
 import {
   geographicToUnitVector,
+  isGlobalLongitudeAxis,
   nearestEquivalentLongitude,
   normalizeLongitude,
   type TUnitVector,
@@ -233,16 +234,6 @@ export function resolveVectorVariablePair(
   }
 
   return undefined;
-}
-
-function isGlobalLongitudeAxis(longitudes: Float32Array) {
-  if (longitudes.length < 2) {
-    return false;
-  }
-
-  const span = Math.abs(longitudes.at(-1)! - longitudes[0]);
-
-  return span + span / (longitudes.length - 1) > 359.5;
 }
 
 function clamp(value: number, low: number, high: number) {
