@@ -97,7 +97,6 @@ import GeoJsonHoverReadout from "@/ui/overlays/GeoJsonHoverReadout.vue";
 import GeoJsonLegend from "@/ui/overlays/GeoJsonLegend.vue";
 import HoverReadout from "@/ui/overlays/HoverReadout.vue";
 import InfoPanel from "@/ui/overlays/InfoPanel.vue";
-import { clampFiniteOrZero } from "@/utils/math.ts";
 
 const props = defineProps<{ src: string }>();
 
@@ -129,23 +128,7 @@ if (urlParams.get("mode") === PresenterRole.DISPLAY) {
 
   // In display mode, Controls.vue is not rendered, so we must initialise
   // projection settings from URL params here (Controls normally does this).
-  const proj = urlParameterStore.paramProjection;
-  if (
-    proj &&
-    Object.values(PROJECTION_TYPES).includes(
-      proj as typeof store.projectionMode
-    )
-  ) {
-    store.projectionMode = proj as typeof store.projectionMode;
-  }
-  if (urlParameterStore.paramLat || urlParameterStore.paramLon) {
-    const lat = parseFloat(urlParameterStore.paramLat ?? "0");
-    const lon = parseFloat(urlParameterStore.paramLon ?? "0");
-    store.projectionCenter = {
-      lat: clampFiniteOrZero(lat, -90, 90),
-      lon: clampFiniteOrZero(lon, -180, 180),
-    };
-  }
+  store.applyProjectionParams(urlParameterStore);
 }
 
 const { varnameSelector, loading, colormap, invertColormap } =

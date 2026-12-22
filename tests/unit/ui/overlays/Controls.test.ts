@@ -57,6 +57,20 @@ function setupControls(varname = "rlds", levels?: TModelInfo["levels"]) {
   return { store, scope };
 }
 
+it("preserves omitted URL settings and clamps invalid projection coordinates", () => {
+  const store = useGlobeControlStore();
+  const originalMode = store.projectionMode;
+  store.projectionCenter = { lat: 10, lon: 20 };
+  store.applyProjectionParams({ paramProjection: "unknown" });
+  expect(store.projectionMode).toBe(originalMode);
+  expect(store.projectionCenter).toEqual({ lat: 10, lon: 20 });
+
+  store.applyProjectionParams({ paramLat: "invalid", paramLon: "200" });
+  expect(store.projectionCenter).toEqual({ lat: 0, lon: 180 });
+  store.applyProjectionParams({ paramLat: "-100" });
+  expect(store.projectionCenter).toEqual({ lat: -90, lon: 0 });
+});
+
 it("uses magnitude bounds and restores the scalar's custom bounds", async () => {
   const { store, scope } = setupControls();
   try {
