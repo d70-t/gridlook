@@ -1,6 +1,19 @@
 import { expect, it } from "vitest";
 
-import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
+import {
+  geographicToUnitVector,
+  nearestEquivalentLongitude,
+  normalizeLongitude,
+} from "@/utils/earth.ts";
+
+it("unwraps to the nearest turn and prefers east only at a tie", () => {
+  expect(nearestEquivalentLongitude(-179, 179)).toBe(181);
+  expect(nearestEquivalentLongitude(179, -179)).toBe(-181);
+  expect(nearestEquivalentLongitude(-530, 10)).toBe(190);
+  expect(nearestEquivalentLongitude(550, 10)).toBe(190);
+  const nearWest = -179.99999999999994;
+  expect(nearestEquivalentLongitude(nearWest, 0)).toBe(nearWest);
+});
 
 it("writes geographic degrees into a new or supplied unit vector", () => {
   const target = geographicToUnitVector(0, 0);

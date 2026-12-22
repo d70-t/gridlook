@@ -1,5 +1,6 @@
 import { getRegularLatLonGridBounds } from "@/lib/layers/gridExportMetadata.ts";
 import { nearestIndex as nearestCoordinateIndex } from "@/utils/array.ts";
+import { nearestEquivalentLongitude } from "@/utils/earth.ts";
 
 export function orderedAxis(values: Float32Array, longitude = false) {
   if (values.length === 0 || !values.every(Number.isFinite)) {
@@ -8,8 +9,10 @@ export function orderedAxis(values: Float32Array, longitude = false) {
   const coordinates = values.slice();
   if (longitude) {
     for (let index = 1; index < coordinates.length; index++) {
-      coordinates[index] +=
-        360 * Math.round((coordinates[index - 1] - coordinates[index]) / 360);
+      coordinates[index] = nearestEquivalentLongitude(
+        coordinates[index],
+        coordinates[index - 1]
+      );
     }
   }
   const reversed = coordinates[0] > coordinates[coordinates.length - 1];

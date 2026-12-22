@@ -4,7 +4,10 @@ import * as THREE from "three";
 
 import type { ProjectionHelper } from "../projection/projectionUtils.ts";
 
-import { normalizeLongitude } from "@/utils/earth.ts";
+import {
+  nearestEquivalentLongitude,
+  normalizeLongitude,
+} from "@/utils/earth.ts";
 
 export type TGeometryOptions = {
   radius?: number;
@@ -27,14 +30,10 @@ function initializeOptions(options?: TGeometryOptions) {
 }
 
 function unwrapLongitude(targetLon: number, referenceLon: number): number {
-  let unwrappedLon = targetLon;
-  while (unwrappedLon - referenceLon > 180) {
-    unwrappedLon -= 360;
-  }
-  while (unwrappedLon - referenceLon < -180) {
-    unwrappedLon += 360;
-  }
-  return unwrappedLon;
+  // Keep the original direction of half-turn edges to preserve ring winding.
+  return targetLon < referenceLon
+    ? -nearestEquivalentLongitude(-targetLon, -referenceLon)
+    : nearestEquivalentLongitude(targetLon, referenceLon);
 }
 
 function densifyGeographicPolyline(coords: number[][]): number[][] {
