@@ -59,6 +59,10 @@ export type TZarrDggsMetadata = {
   compression?: TDggsCompression;
   indexing_scheme: IndexingScheme;
   ellipsoid: EllipsoidInput;
+  // IGEO7 only: the orientation of the icosahedron
+  dggs_vert0_lon?: number;
+  dggs_vert0_lat?: number;
+  dggs_vert0_azimuth?: number;
 };
 
 export type TDatasetSource = {

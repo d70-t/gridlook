@@ -9,6 +9,7 @@ full-size cutout.
 | `regular_rotated`    | Rotated regular latitude/longitude grid                  | Yes                    | —                                                                                                                                                            |
 | `healpix`            | HEALPix discrete global grid                             | Yes                    | <a href="assets/healpix_cutout.png"><img src="assets/healpix_cutout.png" alt="HEALPix grid cells" width="220"></a>                                           |
 | `triangular`         | Unstructured triangular grid, such as ICON               | Yes                    | <a href="assets/triangular_cutout.png"><img src="assets/triangular_cutout.png" alt="Triangular grid cells" width="220"></a>                                  |
+| `igeo7`              | IGEO7 hexagonal discrete global grid (Z7 cell ids)       | Yes                    | —                                                                                                                                                            |
 | `gaussian_reduced`   | Reduced Gaussian grid                                    | Yes                    | <a href="assets/gaussianreduced_cutout.png"><img src="assets/gaussianreduced_cutout.png" alt="Reduced Gaussian grid cells" width="220"></a>                  |
 | `irregular`          | Unstructured grid represented by lat/lon pairs           | Yes                    | <a href="assets/irregular_cutout.png"><img src="assets/irregular_cutout.png" alt="Irregular grid points" width="220"></a>                                    |
 | `irregular_delaunay` | Irregular grid rendered with Delaunay triangles          | No                     | <a href="assets/irregular_delaunay_cutout.png"><img src="assets/irregular_delaunay_cutout.png" alt="Delaunay-rendered irregular grid cells" width="220"></a> |
@@ -47,8 +48,16 @@ selected data variable in order:
 3. **Zarr convention metadata**
 
    If the selected variable's parent group has a `zarr_conventions` attribute
-   and a `dggs` object whose `name` is `healpix`, the grid is `healpix`. Other
-   DGGS names are currently unsupported and result in `error`.
+   and a `dggs` object whose `name` is `healpix`, the grid is `healpix`; with
+   the `name` `igeo7` it is `igeo7`. Other DGGS names are currently unsupported
+   and result in `error`.
+
+   IGEO7 grids need a `coordinate` of packed 64-bit Z7 ids, either one per cell
+   (`compression` `none`) or as `ranges` of first and last id, both included.
+   They have to use the WGS84 ellipsoid and the standard orientation
+   (`dggs_vert0_lon` 11.2, `dggs_vert0_lat` 58.28252559, `dggs_vert0_azimuth`
+   0). Grids of more than 2 million cells are averaged to the finest level that
+   has fewer; streamlines are not available for them.
 
 4. **GeoZarr conventions**
 
