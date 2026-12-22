@@ -75,7 +75,7 @@ function builtInCRS(code: number) {
  * A CRS string proj4 accepts for an EPSG code: the code itself when proj4
  * defines it, else the WKT of the EPSG database, null for unknown codes.
  */
-async function resolveEpsgCode(code: number): Promise<string | null> {
+export async function resolveEpsgCode(code: number): Promise<string | null> {
   return builtInCRS(code) ?? (await loadEPSGDatabase()).get(code) ?? null;
 }
 

@@ -7,6 +7,18 @@ import type { TProjectionType } from "@/lib/projection/projectionUtils.ts";
 
 vi.stubGlobal("localStorage", { getItem: () => null });
 
+const layerMocks = vi.hoisted(() => ({
+  getTexture: vi.fn(),
+  createImageLayerTexture: vi.fn(),
+}));
+vi.mock("@/lib/layers/textureStore.ts", () => ({
+  getTexture: layerMocks.getTexture,
+}));
+vi.mock("@/lib/layers/equirectLayer.ts", async (importOriginal) => ({
+  ...(await importOriginal()),
+  createImageLayerTexture: layerMocks.createImageLayerTexture,
+}));
+
 const { createPinia, setActivePinia } = await import("pinia");
 const {
   getGeoJsonLayerData,
@@ -19,6 +31,9 @@ const { ProjectionHelper, PROJECTION_TYPES } =
 const { availableColormaps } = await import("@/lib/shaders/colormapShaders.ts");
 const { createGeoJsonLayer, useGlobeControlStore } =
   await import("@/store/store.ts");
+const { GLOBAL_TEXTURE_BOUNDS, LAND_SEA_MASK_MODES } =
+  await import("@/lib/layers/equirectLayer.ts");
+const { useToast } = await import("@/ui/common/useToast.ts");
 const { useGridOverlays } =
   await import("@/ui/grids/composables/useGridOverlays.ts");
 
@@ -107,6 +122,7 @@ function setup() {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   setActivePinia(createPinia());
   pruneGeoJsonLayerData([]);
 });
@@ -287,4 +303,109 @@ it("marks a layer that cannot be drawn as failed and leaves it alone", () => {
   expect(console.error).toHaveBeenCalledTimes(1);
   vi.restoreAllMocks();
   scope.stop();
+});
+
+it("reports an image layer it cannot read once, and still draws the others", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  layerMocks.getTexture.mockImplementation(async (id: string) => ({
+    name: `${id}.tif`,
+    blob: new Blob(),
+  }));
+  layerMocks.createImageLayerTexture.mockImplementation(
+    async (_blob: Blob, maskMode: string, name: string) => {
+      if (name === "broken.tif" && maskMode !== LAND_SEA_MASK_MODES.LAND) {
+        throw new Error("Unsupported CRS");
+      }
+      return { texture: new THREE.Texture(), bounds: GLOBAL_TEXTURE_BOUNDS };
+    }
+  );
+  // the toasts outlive a test
+  const { toasts } = useToast();
+  const reports = () =>
+    toasts.value.filter(({ summary }) => summary.includes("broken.tif"));
+  const { store, scene, overlays, scope } = setup();
+  store.addTextureLayer("fine", "fine.tif");
+  store.addTextureLayer("broken", "broken.tif");
+
+  await overlays.updateTextureLayers();
+  expect(scene.getObjectByName("textureLayer:fine")).toBeDefined();
+  expect(reports()).toHaveLength(1);
+  expect(reports()[0].detail).toBe("Unsupported CRS");
+
+  await overlays.updateTextureLayers();
+  expect(reports()).toHaveLength(1);
+
+  // hiding and showing the layer tries again
+  const broken = store.layerStack.find((entry) => entry.id === "broken")!;
+  broken.visible = false;
+  await overlays.updateTextureLayers();
+  broken.visible = true;
+  await overlays.updateTextureLayers();
+  expect(reports()).toHaveLength(2);
+
+  // so does another mask mode
+  broken.maskMode = LAND_SEA_MASK_MODES.LAND;
+  await overlays.updateTextureLayers();
+  expect(scene.getObjectByName("textureLayer:broken")).toBeDefined();
+  scope.stop();
+});
+
+it("redraws an image layer whose mask changed while it was loading", async () => {
+  layerMocks.getTexture.mockResolvedValue({ name: "a.tif", blob: new Blob() });
+  const started: string[] = [];
+  const disposed: string[] = [];
+  let finishFirst = () => {};
+  layerMocks.createImageLayerTexture.mockImplementation(
+    async (_blob: Blob, maskMode: string) => {
+      started.push(maskMode);
+      if (started.length === 1) {
+        await new Promise<void>((resolve) => (finishFirst = resolve));
+      }
+      const texture = new THREE.Texture();
+      texture.addEventListener("dispose", () => disposed.push(maskMode));
+      return { texture, bounds: GLOBAL_TEXTURE_BOUNDS };
+    }
+  );
+  const { store, scene, overlays, scope } = setup();
+  store.addTextureLayer("a", "a.tif");
+
+  const loading = overlays.updateTextureLayers();
+  await vi.waitFor(() => expect(started).toHaveLength(1));
+  store.layerStack.find((entry) => entry.id === "a")!.maskMode =
+    LAND_SEA_MASK_MODES.LAND;
+  void overlays.updateTextureLayers();
+  finishFirst();
+  await loading;
+
+  expect(started).toEqual([LAND_SEA_MASK_MODES.OFF, LAND_SEA_MASK_MODES.LAND]);
+  expect(scene.children).toHaveLength(1);
+  expect(disposed).toEqual([LAND_SEA_MASK_MODES.OFF]);
+
+  scope.stop();
+  expect(disposed).toEqual([LAND_SEA_MASK_MODES.OFF, LAND_SEA_MASK_MODES.LAND]);
+  expect(scene.children).toHaveLength(0);
+});
+
+it("drops an image layer that finishes loading after the grid is gone", async () => {
+  layerMocks.getTexture.mockResolvedValue({ name: "a.tif", blob: new Blob() });
+  const texture = new THREE.Texture();
+  const onDispose = vi.fn();
+  texture.addEventListener("dispose", onDispose);
+  let finish = () => {};
+  layerMocks.createImageLayerTexture.mockImplementation(async () => {
+    await new Promise<void>((resolve) => (finish = resolve));
+    return { texture, bounds: GLOBAL_TEXTURE_BOUNDS };
+  });
+  const { store, scene, overlays, scope } = setup();
+  store.addTextureLayer("a", "a.tif");
+
+  const loading = overlays.updateTextureLayers();
+  await vi.waitFor(() =>
+    expect(layerMocks.createImageLayerTexture).toHaveBeenCalled()
+  );
+  scope.stop();
+  finish();
+  await loading;
+  expect(scene.children).toHaveLength(0);
+  expect(onDispose).toHaveBeenCalledOnce();
 });
