@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import duration from "dayjs/plugin/duration.js";
 import humanizeDuration from "humanize-duration";
 import { storeToRefs } from "pinia";
-import { computed, ref, watch, type Ref } from "vue";
+import { computed, ref, watch } from "vue";
 import * as zarr from "zarrita";
 
 import AttributesSection from "./infoPanel/AttributesSection.vue";
@@ -17,7 +17,7 @@ import SpatialCoverageSection from "./infoPanel/SpatialCoverageSection.vue";
 import TimeDimensionSection from "./infoPanel/TimeDimensionSection.vue";
 import {
   InfoPanelTab,
-  type TCoordinateSlice,
+  type TCoordinateSummary,
   type TGroupInfo,
   type TInfoDimension,
   type TInfoPanelTab,
@@ -102,23 +102,15 @@ const variableStandardName = computed(
 const groupAttrs = ref<zarr.Attributes | null>(null);
 const groupAttrsChain = ref<TGroupInfo[]>([]);
 const dimensions = ref<TInfoDimension[]>([]);
-const latSlice = ref<TCoordinateSlice | null>(null);
-const latDimensions = ref<TInfoDimension[]>([]);
+const latitude = ref<TCoordinateSummary | null>(null);
+const longitude = ref<TCoordinateSummary | null>(null);
 const isLonLatOrder = computed(() =>
   hasTrailingLonLatDimensions(dimensions.value.map(({ name }) => name))
 );
 // Only 1-D lat/lon axes are transposed; 2-D lat/lon share the data's order.
 const isTransposed = computed(
-  () => isLonLatOrder.value && latDimensions.value.length === 1
+  () => isLonLatOrder.value && latitude.value?.dimensions.length === 1
 );
-const latLength = ref<number | null>(null);
-const latMin = ref<number | null>(null);
-const latMax = ref<number | null>(null);
-const lonSlice = ref<TCoordinateSlice | null>(null);
-const lonDimensions = ref<TInfoDimension[]>([]);
-const lonLength = ref<number | null>(null);
-const lonMin = ref<number | null>(null);
-const lonMax = ref<number | null>(null);
 
 const activeTab = ref<TInfoPanelTab>(InfoPanelTab.OVERVIEW);
 
@@ -309,49 +301,32 @@ async function getTimeDimensionInfo(varname: string, requestId: number) {
   }
 }
 
-function collectGeoCoordinateInfo(
-  coordinateRef: Ref<TInfoDimension[]>,
-  dimensionNames: string[],
-  shape: number[]
-) {
-  coordinateRef.value = [];
-  for (let i = 0; i < dimensionNames.length; i++) {
-    const dimName = dimensionNames[i];
-    const dimSize = shape[i];
-    coordinateRef.value.push({ name: dimName, size: dimSize });
+function summarizeCoordinate(
+  chunk: zarr.Chunk<zarr.DataType>,
+  attrs: zarr.Attributes | null
+): TCoordinateSummary {
+  const data = chunk.data as Float64Array | Float32Array;
+  const names = (attrs?.dimensionNames ?? []) as string[];
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of data) {
+    if (value < min) {
+      min = value;
+    }
+    if (value > max) {
+      max = value;
+    }
   }
-}
-
-function processLonData(
-  longitudes: zarr.Chunk<zarr.DataType>,
-  longitudesAttrs: zarr.Attributes | null
-) {
-  const lonData = longitudes.data as Float64Array | Float32Array;
-  lonSlice.value = {
-    first10: Array.from(lonData.subarray(0, Math.min(10, lonData.length))),
-    last10: Array.from(lonData.subarray(Math.max(0, lonData.length - 10))),
+  return {
+    dimensions: names.map((name, i) => ({ name, size: chunk.shape[i] })),
+    length: data.length,
+    min,
+    max,
+    first10: Array.from(data.subarray(0, 10)),
+    last10: Array.from(data.subarray(-10)),
   };
-  let loMin = Infinity,
-    loMax = -Infinity;
-  for (const v of lonData) {
-    if (v < loMin) {
-      loMin = v;
-    }
-    if (v > loMax) {
-      loMax = v;
-    }
-  }
-  lonMin.value = loMin;
-  lonMax.value = loMax;
-  collectGeoCoordinateInfo(
-    lonDimensions,
-    longitudesAttrs?.dimensionNames as string[],
-    longitudes.shape
-  );
-  lonLength.value = lonData.length;
 }
 
-// eslint-disable-next-line max-lines-per-function
 async function getLatLonInfo(
   variable: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
   varname: string,
@@ -375,33 +350,10 @@ async function getLatLonInfo(
       return;
     }
 
-    const latData = latitudes.data as Float64Array | Float32Array;
-    latSlice.value = {
-      first10: Array.from(latData.subarray(0, Math.min(10, latData.length))),
-      last10: Array.from(latData.subarray(Math.max(0, latData.length - 10))),
-    };
-    let lMin = Infinity,
-      lMax = -Infinity;
-    for (const v of latData) {
-      if (v < lMin) {
-        lMin = v;
-      }
-      if (v > lMax) {
-        lMax = v;
-      }
-    }
-    latMin.value = lMin;
-    latMax.value = lMax;
-    collectGeoCoordinateInfo(
-      latDimensions,
-      latitudesAttrs?.dimensionNames as string[],
-      latitudes.shape
-    );
-    latLength.value = latData.length;
-
-    if (longitudes) {
-      processLonData(longitudes, longitudesAttrs);
-    }
+    latitude.value = summarizeCoordinate(latitudes, latitudesAttrs);
+    longitude.value = longitudes
+      ? summarizeCoordinate(longitudes, longitudesAttrs)
+      : null;
   } catch {
     // no lat/lon to show for this variable
   }
@@ -480,16 +432,8 @@ function resetInfo() {
   dimensions.value = [];
   timeInfo.value = null;
   noTimeCoordinate.value = false;
-  latSlice.value = null;
-  latDimensions.value = [];
-  latLength.value = null;
-  latMin.value = null;
-  latMax.value = null;
-  lonSlice.value = null;
-  lonDimensions.value = [];
-  lonLength.value = null;
-  lonMin.value = null;
-  lonMax.value = null;
+  latitude.value = null;
+  longitude.value = null;
   groupAttrsChain.value = [];
   groupAttrs.value = null;
   variableAttrs.value = {};
@@ -656,18 +600,7 @@ watch(
             Grid related dimensions are from a different file and may not be
             correctly recognized.
           </p>
-          <SpatialCoverageSection
-            :lat-slice="latSlice"
-            :lat-dimensions="latDimensions"
-            :lat-length="latLength"
-            :lat-min="latMin"
-            :lat-max="latMax"
-            :lon-slice="lonSlice"
-            :lon-dimensions="lonDimensions"
-            :lon-length="lonLength"
-            :lon-min="lonMin"
-            :lon-max="lonMax"
-          />
+          <SpatialCoverageSection :latitude="latitude" :longitude="longitude" />
           <template v-for="group in groupAttrsChain" :key="group.path">
             <AttributesSection
               :title="

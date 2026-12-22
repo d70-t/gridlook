@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import queryVariable, { type TNercVariable } from "@/lib/data/variableQuery.ts";
 import type { TVarInfo } from "@/lib/types/GlobeTypes.ts";
@@ -14,6 +14,18 @@ const props = defineProps<{
 }>();
 
 const nercInfo = ref<TNercVariable | null>(null);
+
+const relations = computed(() => {
+  if (!nercInfo.value) {
+    return [];
+  }
+  const { replacedBy, replaces, alternatives } = nercInfo.value;
+  return [
+    { label: "Replaced by", links: replacedBy },
+    { label: "Replaces", links: replaces },
+    { label: "Alternatives", links: alternatives },
+  ].filter(({ links }) => links.length);
+});
 
 let nercRequestId = 0;
 
@@ -116,56 +128,16 @@ watch(
           <CollapsibleText :text="nercInfo.variable.Definition.value" />
         </div>
         <table
-          v-if="
-            nercInfo.replacedBy.length ||
-            nercInfo.replaces.length ||
-            nercInfo.alternatives.length
-          "
+          v-if="relations.length"
           class="table is-narrow is-fullwidth is-size-7"
         >
           <tbody>
-            <tr v-if="nercInfo.replacedBy.length">
-              <td><strong>Replaced by</strong></td>
+            <tr v-for="{ label, links } in relations" :key="label">
               <td>
-                <span
-                  v-for="v in nercInfo.replacedBy"
-                  :key="v.Url.value"
-                  class="mr-2"
-                >
-                  <a
-                    :href="v.Url.value"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >{{ v.PrefLabel.value }}</a
-                  >
-                </span>
+                <strong>{{ label }}</strong>
               </td>
-            </tr>
-            <tr v-if="nercInfo.replaces.length">
-              <td><strong>Replaces</strong></td>
               <td>
-                <span
-                  v-for="v in nercInfo.replaces"
-                  :key="v.Url.value"
-                  class="mr-2"
-                >
-                  <a
-                    :href="v.Url.value"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >{{ v.PrefLabel.value }}</a
-                  >
-                </span>
-              </td>
-            </tr>
-            <tr v-if="nercInfo.alternatives.length">
-              <td><strong>Alternatives</strong></td>
-              <td>
-                <span
-                  v-for="v in nercInfo.alternatives"
-                  :key="v.Url.value"
-                  class="mr-2"
-                >
+                <span v-for="v in links" :key="v.Url.value" class="mr-2">
                   <a
                     :href="v.Url.value"
                     target="_blank"

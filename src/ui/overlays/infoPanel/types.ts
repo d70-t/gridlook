@@ -12,7 +12,11 @@ export type TChunkLevel = {
   backdrop: string | null;
 };
 
-export type TCoordinateSlice = {
+export type TCoordinateSummary = {
+  dimensions: TInfoDimension[];
+  length: number;
+  min: number;
+  max: number;
   first10: number[];
   last10: number[];
 };

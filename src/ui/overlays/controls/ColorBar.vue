@@ -4,7 +4,12 @@ import { storeToRefs } from "pinia";
 import * as THREE from "three";
 import { ref, computed, onMounted, watch, onBeforeUnmount } from "vue";
 
-import { histogramHover, type THistogramTooltip } from "./colorbarUtils.ts";
+import {
+  histogramHover,
+  selectionPointerDown,
+  type THistogramTooltip,
+  type TSelectionBounds,
+} from "./colorbarUtils.ts";
 import HistogramTooltip from "./HistogramTooltip.vue";
 
 import {
@@ -19,17 +24,15 @@ import { formatValue } from "@/utils/formatValue.ts";
 import { clamp } from "@/utils/math.ts";
 
 const props = withDefaults(
-  defineProps<{
-    colormap?: TColorMap;
-    invertColormap?: boolean;
-    posterizeLevels?: number;
-    boundsLow?: number;
-    boundsHigh?: number;
-    dataBoundsLow?: number;
-    dataBoundsHigh?: number;
-    fullHistogram?: number[];
-    histogram?: number[];
-  }>(),
+  defineProps<
+    TSelectionBounds & {
+      colormap?: TColorMap;
+      invertColormap?: boolean;
+      posterizeLevels?: number;
+      fullHistogram?: number[];
+      histogram?: number[];
+    }
+  >(),
   {
     colormap: "turbo",
     invertColormap: false,
@@ -272,13 +275,13 @@ const hoveredValueStyle = computed(() => {
 // Canvas pan delegation (pointer events forwarded to RangeSlider)
 // ---------------------------------------------------------------------------
 
-function onDistributionPanStart(event: PointerEvent, element: HTMLElement) {
+function onPanStart(event: PointerEvent, element: HTMLElement) {
   hoveredSelBin.value = null;
   tooltipData.value = null;
   sliderRef.value?.beginPan(event, element);
 }
 
-function onDistributionHandleDragStart(
+function onHandleDragStart(
   event: PointerEvent,
   element: HTMLElement,
   which: "low" | "high",
@@ -293,43 +296,25 @@ function onDistributionHandleDragStart(
 }
 
 function onGradientPointerDown(event: PointerEvent) {
-  if (
-    props.dataBoundsLow === undefined ||
-    props.dataBoundsHigh === undefined ||
-    props.boundsLow === undefined ||
-    props.boundsHigh === undefined ||
-    dataRange.value <= 0
-  ) {
+  const canvas = event.currentTarget as HTMLElement;
+  const press = selectionPointerDown(
+    event.clientX,
+    canvas.getBoundingClientRect(),
+    props,
+    {
+      low: selLowFraction.value,
+      high: selHighFraction.value,
+    }
+  );
+  if (!press) {
     return;
   }
-
-  const canvas = event.currentTarget as HTMLElement;
-  const rect = canvas.getBoundingClientRect();
-  const fraction = (event.clientX - rect.left) / rect.width;
-  const lo = selLowFraction.value;
-  const hi = selHighFraction.value;
-  const value = props.dataBoundsLow + fraction * dataRange.value;
-
-  if (fraction < lo) {
+  if (press.handle) {
     hoveredSelBin.value = null;
     tooltipData.value = null;
-    emit(
-      "update:boundsLow",
-      clamp(value, props.dataBoundsLow, props.boundsHigh)
-    );
-    sliderRef.value?.beginDrag("low", event, canvas);
-  } else if (fraction > hi) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    emit(
-      "update:boundsHigh",
-      Math.min(props.dataBoundsHigh, Math.max(props.boundsLow, value))
-    );
-    sliderRef.value?.beginDrag("high", event, canvas);
+    onHandleDragStart(event, canvas, press.handle, press.value);
   } else if (isPannable.value) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    sliderRef.value?.beginPan(event, canvas);
+    onPanStart(event, canvas);
   }
 }
 
@@ -622,8 +607,8 @@ onBeforeUnmount(() => {
       :bounds-high="props.boundsHigh"
       :loading="loading"
       :is-pannable="isPannable"
-      @pan-start="onDistributionPanStart"
-      @handle-drag-start="onDistributionHandleDragStart"
+      @pan-start="onPanStart"
+      @handle-drag-start="onHandleDragStart"
       @pointer-move="(e) => sliderRef?.onMove(e)"
       @pointer-end="() => sliderRef?.onEnd()"
     />
