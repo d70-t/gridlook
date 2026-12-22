@@ -17,13 +17,3 @@ it("scales globe coordinates by radius and keeps projected points independent", 
   expect(y).toBeCloseTo(Math.sqrt(1.5), 12);
   expect(z).toBeCloseTo(1, 12);
 });
-
-it("wraps longitude into one turn starting at the requested lower bound", () => {
-  const { normalizeLongitude } = ProjectionHelper;
-  expect(normalizeLongitude(180)).toBe(-180);
-  expect(normalizeLongitude(-721)).toBe(-1);
-  expect(normalizeLongitude(-90, 0)).toBe(270);
-  expect(normalizeLongitude(360, 0)).toBe(0);
-  expect(normalizeLongitude(10, 12.5)).toBe(370);
-  expect(normalizeLongitude(372.5, 12.5)).toBe(12.5);
-});

@@ -11,8 +11,6 @@
 import * as d3 from "d3-geo";
 import type { Feature, FeatureCollection, Position } from "geojson";
 
-import { ProjectionHelper } from "../projection/projectionUtils.ts";
-
 import { unwrapLongitude } from "./geojson.ts";
 import {
   featureLines,
@@ -22,6 +20,7 @@ import {
 import { planarFillRings } from "./geojsonPolygons.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 type TPickBounds = {
   // query longitudes unwrap against this before any test
@@ -104,7 +103,7 @@ function buildPickLine(
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
       continue;
     }
-    const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+    const normalizedLon = normalizeLongitude(lon);
     const previous = coordinates.length
       ? coordinates[coordinates.length - 1][0]
       : normalizedLon;

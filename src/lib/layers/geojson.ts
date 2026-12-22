@@ -2,7 +2,9 @@ import * as d3 from "d3-geo";
 import type { FeatureCollection } from "geojson";
 import * as THREE from "three";
 
-import { ProjectionHelper } from "../projection/projectionUtils.ts";
+import type { ProjectionHelper } from "../projection/projectionUtils.ts";
+
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 export type TGeometryOptions = {
   radius?: number;
@@ -41,13 +43,13 @@ function densifyGeographicPolyline(coords: number[][]): number[][] {
   }
 
   const densified: number[][] = [
-    [ProjectionHelper.normalizeLongitude(coords[0][0]), coords[0][1]],
+    [normalizeLongitude(coords[0][0]), coords[0][1]],
   ];
 
   for (let i = 0; i < coords.length - 1; i++) {
-    const startLon = ProjectionHelper.normalizeLongitude(coords[i][0]);
+    const startLon = normalizeLongitude(coords[i][0]);
     const endLon = unwrapLongitude(
-      ProjectionHelper.normalizeLongitude(coords[i + 1][0]),
+      normalizeLongitude(coords[i + 1][0]),
       startLon
     );
     const start: [number, number] = [startLon, coords[i][1]];
@@ -69,7 +71,7 @@ function densifyGeographicPolyline(coords: number[][]): number[][] {
     );
 
     if (steps === 1) {
-      densified.push([ProjectionHelper.normalizeLongitude(end[0]), end[1]]);
+      densified.push([normalizeLongitude(end[0]), end[1]]);
       continue;
     }
 
@@ -77,7 +79,7 @@ function densifyGeographicPolyline(coords: number[][]): number[][] {
       const t = step / steps;
       const lon = start[0] + (end[0] - start[0]) * t;
       const lat = start[1] + (end[1] - start[1]) * t;
-      densified.push([ProjectionHelper.normalizeLongitude(lon), lat]);
+      densified.push([normalizeLongitude(lon), lat]);
     }
   }
 

@@ -88,7 +88,6 @@ import {
   setupProjectionGeometryWrap,
   updateProjectionMeshes,
 } from "@/lib/projection/projectionEdgeQuality.ts";
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import {
   BACKDROP_RENDER_ORDER,
   backdropMaterial,
@@ -107,6 +106,7 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 import type { THistogramSummary } from "@/utils/histogram.ts";
 
 const props = defineProps<{
@@ -1369,7 +1369,7 @@ function healpixHoverLookup(
     return null;
   }
 
-  const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+  const normalizedLon = normalizeLongitude(lon);
   const coords = new Float64Array([normalizedLon, lat]);
   const pixelIndices = grid.lonLatToHealpix(coords);
   const pixelIndex = pixelIndices[0];
@@ -1400,7 +1400,7 @@ function healpixHoverLookup(
   const isMissing = !Number.isFinite(value) || value === HEALPIX_UNSEEN;
   return {
     lat: pixelAngles[1],
-    lon: ProjectionHelper.normalizeLongitude(pixelAngles[0]),
+    lon: normalizeLongitude(pixelAngles[0]),
     value: isMissing ? null : value,
     status: isMissing
       ? HOVERED_GRID_POINT_STATUS.MISSING

@@ -4,6 +4,7 @@ import { screenToGeo, type TViewport } from "./distanceScale.ts";
 import { ProjectionHelper } from "./projectionUtils.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 /** Lat/lon box (degrees) holding the part of the surface the camera sees. */
 export type TViewFootprint = {
@@ -43,7 +44,7 @@ function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
   return {
     latMin: lat - radius,
     latMax: lat + radius,
-    lonStart: ProjectionHelper.normalizeLongitude(lon - halfSpan),
+    lonStart: normalizeLongitude(lon - halfSpan),
     lonSpan: 2 * halfSpan,
     ...centre,
   };
@@ -52,7 +53,7 @@ function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
 /** The shortest arc holding every longitude, as its western edge and extent. */
 export function longitudeArc(lons: number[]) {
   const sorted = lons
-    .map((lon) => ProjectionHelper.normalizeLongitude(lon))
+    .map((lon) => normalizeLongitude(lon))
     .sort((a, b) => a - b);
   let gap = sorted[0] + 360 - sorted[sorted.length - 1];
   let start = sorted[0];
@@ -215,6 +216,6 @@ export function viewFootprint(
     centreLat: below ? below[1] : (box.latMin + box.latMax) / 2,
     centreLon: below
       ? below[0]
-      : ProjectionHelper.normalizeLongitude(box.lonStart + box.lonSpan / 2),
+      : normalizeLongitude(box.lonStart + box.lonSpan / 2),
   };
 }
