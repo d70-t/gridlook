@@ -30,6 +30,7 @@ import {
   type ProjectionHelper,
 } from "@/lib/projection/projectionUtils.ts";
 import { degToRad } from "@/utils/angles.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const LAND_SEA_MASK_MODES = {
   OFF: "off",
@@ -324,7 +325,7 @@ function toColorByte(value: number, max: number) {
   if (!Number.isFinite(value)) {
     return 0;
   }
-  return Math.max(0, Math.min(255, Math.round((value / max) * 255)));
+  return clamp(Math.round((value / max) * 255), 0, 255);
 }
 
 function putRgbRasterOnCanvas(

@@ -4,6 +4,7 @@ import type {
   TDimInfo,
   TDimensionRange,
 } from "@/lib/types/GlobeTypes.ts";
+import { clamp } from "@/utils/math.ts";
 import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 /* An RGB composite shows three slices of one dimension of the current
@@ -139,7 +140,7 @@ export function clampRgbChannels(
 ): TRgbChannels {
   const last = Math.max(0, length - 1);
   return channels.map((channel) =>
-    Number.isInteger(channel) ? Math.min(last, Math.max(0, channel)) : 0
+    Number.isInteger(channel) ? clamp(channel, 0, last) : 0
   ) as TRgbChannels;
 }
 

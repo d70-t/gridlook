@@ -16,6 +16,7 @@ import { useGlobeControlStore } from "@/store/store.ts";
 import RangeSlider from "@/ui/common/RangeSlider.vue";
 import DistributionPlot from "@/ui/overlays/controls/DistributionPlot.vue";
 import { formatValue } from "@/utils/formatValue.ts";
+import { clamp } from "@/utils/math.ts";
 
 const props = withDefaults(
   defineProps<{
@@ -86,10 +87,7 @@ const selLowFraction = computed(() => {
   ) {
     return 0;
   }
-  return Math.max(
-    0,
-    Math.min(1, (props.boundsLow - props.dataBoundsLow) / dataRange.value)
-  );
+  return clamp((props.boundsLow - props.dataBoundsLow) / dataRange.value, 0, 1);
 });
 
 const selHighFraction = computed(() => {
@@ -100,9 +98,10 @@ const selHighFraction = computed(() => {
   ) {
     return 1;
   }
-  return Math.max(
+  return clamp(
+    (props.boundsHigh - props.dataBoundsLow) / dataRange.value,
     0,
-    Math.min(1, (props.boundsHigh - props.dataBoundsLow) / dataRange.value)
+    1
   );
 });
 
@@ -228,10 +227,7 @@ const hoveredValueFraction = computed(() => {
   ) {
     return null;
   }
-  return Math.max(
-    0,
-    Math.min(1, (value - props.dataBoundsLow) / dataRange.value)
-  );
+  return clamp((value - props.dataBoundsLow) / dataRange.value, 0, 1);
 });
 
 const hoveredValueLabel = computed(() => {
@@ -319,7 +315,7 @@ function onGradientPointerDown(event: PointerEvent) {
     tooltipData.value = null;
     emit(
       "update:boundsLow",
-      Math.max(props.dataBoundsLow, Math.min(props.boundsHigh, value))
+      clamp(value, props.dataBoundsLow, props.boundsHigh)
     );
     sliderRef.value?.beginDrag("low", event, canvas);
   } else if (fraction > hi) {

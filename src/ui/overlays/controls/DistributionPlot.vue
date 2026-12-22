@@ -14,6 +14,7 @@ import { histogramHover, type THistogramTooltip } from "./colorbarUtils.ts";
 import HistogramTooltip from "./HistogramTooltip.vue";
 
 import { formatValue } from "@/utils/formatValue.ts";
+import { clamp } from "@/utils/math.ts";
 
 // ---------------------------------------------------------------------------
 // Props & emits
@@ -403,7 +404,7 @@ function onPointerDown(event: PointerEvent) {
       event,
       el,
       "low",
-      Math.max(props.dataBoundsLow, Math.min(props.boundsHigh, value))
+      clamp(value, props.dataBoundsLow, props.boundsHigh)
     );
   } else if (fraction > hi) {
     emit(

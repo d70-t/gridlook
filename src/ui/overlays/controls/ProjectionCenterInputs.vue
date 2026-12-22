@@ -2,8 +2,8 @@
 import { storeToRefs } from "pinia";
 import { ref, watch } from "vue";
 
-import { clamp } from "@/lib/projection/projectionUtils.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
+import { clampFiniteOrZero } from "@/utils/math.ts";
 
 /*
  * Inputs for adjusting the projection center (longitude and latitude).
@@ -37,14 +37,14 @@ watch(
 const updateLon = (value: number) => {
   projectionCenter.value = {
     ...projectionCenter.value,
-    lon: clamp(value, -180, 180),
+    lon: clampFiniteOrZero(value, -180, 180),
   };
 };
 
 const updateLat = (value: number) => {
   projectionCenter.value = {
     ...projectionCenter.value,
-    lat: value, //clamp(value, -90, 90),
+    lat: value,
   };
 };
 

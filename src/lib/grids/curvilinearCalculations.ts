@@ -3,6 +3,7 @@ import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import { normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 export type TCurvilinearGrid = {
   latitudes: Float32Array;
@@ -143,7 +144,7 @@ function sampleCoordinate(
         rowWeight * columnWeight * normalizeLongitude(pointLon - referenceLon);
     }
   }
-  return { lat: lat < -90 ? -90 : lat > 90 ? 90 : lat, lon };
+  return { lat: clamp(lat, -90, 90), lon };
 }
 
 function getMeshAxes(grid: TCurvilinearGrid, maxResolution: number) {

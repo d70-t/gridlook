@@ -2,6 +2,8 @@ import dayjs, { Dayjs } from "dayjs";
 import utc from "dayjs/plugin/utc.js";
 import * as zarr from "zarrita";
 
+import { clamp } from "@/utils/math.ts";
+
 dayjs.extend(utc);
 
 const unitsRegEx = /([a-zA-Z]+) since (.+)$/i;
@@ -168,7 +170,7 @@ export function findTimeIndex(
 
   // Estimate index based on uniform step assumption (use floor for floor-index)
   let estimatedIndex = Math.floor((targetValue - firstValue) / delta);
-  estimatedIndex = Math.max(0, Math.min(n - 1, estimatedIndex));
+  estimatedIndex = clamp(estimatedIndex, 0, n - 1);
 
   // Check if the target falls between this value and the next.
   if (valueAt(estimatedIndex) <= targetValue) {

@@ -3,6 +3,7 @@
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
 import { BasemapTileSize, type TBasemapEntry } from "@/utils/basemap.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const TILE_SIZE = 256;
 
@@ -61,10 +62,7 @@ export function lonToMercatorX(lon: number) {
 }
 
 export function latToMercatorY(lat: number) {
-  const limited = Math.min(
-    Math.max(lat, -WEB_MERCATOR_LAT_LIMIT),
-    WEB_MERCATOR_LAT_LIMIT
-  );
+  const limited = clamp(lat, -WEB_MERCATOR_LAT_LIMIT, WEB_MERCATOR_LAT_LIMIT);
   const latRad = degToRad(limited);
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + latRad / 2)) / (2 * Math.PI);
 }
@@ -404,10 +402,7 @@ function getNeededZooms(
       const left = Math.floor(box.left * tiles);
       const right = Math.floor(box.right * tiles);
       const top = Math.max(Math.floor(box.top * tiles), window.y);
-      const bottom = Math.min(
-        Math.max(Math.floor(box.bottom * tiles), window.y),
-        lastRow
-      );
+      const bottom = clamp(Math.floor(box.bottom * tiles), window.y, lastRow);
       for (let tileY = top; tileY <= bottom; tileY++) {
         // Covering the window width once is enough, however far it reaches.
         for (

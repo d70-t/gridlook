@@ -21,6 +21,7 @@ import { planarFillRings } from "./geojsonPolygons.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
 import { normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 type TPickBounds = {
   // query longitudes unwrap against this before any test
@@ -218,7 +219,7 @@ function lineIsNear(
     const t =
       lengthSquared === 0
         ? 0
-        : Math.min(1, Math.max(0, -(ax * dx + ay * dy) / lengthSquared));
+        : clamp(-(ax * dx + ay * dy) / lengthSquared, 0, 1);
     if (Math.hypot(ax + t * dx, ay + t * dy) <= tolerance) {
       return true;
     }

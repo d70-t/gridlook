@@ -6,6 +6,8 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 
 import { GEOJSON_TYPES } from "./geojsonGeometry.ts";
 
+import { clamp } from "@/utils/math.ts";
+
 const GEOJSON_LAYER_MIME_TYPES = {
   GEOJSON: "application/geo+json",
   JSON: "application/json",
@@ -77,7 +79,7 @@ function isPosition(value: unknown) {
   ) {
     return false;
   }
-  value[1] = Math.max(-90, Math.min(90, value[1]));
+  value[1] = clamp(value[1], -90, 90);
   return true;
 }
 

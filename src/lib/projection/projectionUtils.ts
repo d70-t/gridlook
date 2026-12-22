@@ -9,6 +9,7 @@ import { createAzimuthalHybridRaw } from "./azimuthalHybrid.ts";
 
 import { radToDeg } from "@/utils/angles.ts";
 import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const PROJECTION_TYPES = {
   NEARSIDE_PERSPECTIVE: "nearside_perspective",
@@ -33,12 +34,6 @@ export const MERCATOR_LAT_LIMIT = 85;
 
 // Clip angle for azimuthal equidistant projection (matches coastline clipping)
 export const AZIMUTHAL_CLIP_ANGLE = 173;
-
-// Clamp helper for projection center; falls back to 0 for non-finite input
-// because (lat: 0, lon: 0) is the neutral "reset" center used elsewhere.
-export function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(Number.isFinite(value) ? value : 0, min), max);
-}
 
 export function isAzimuthalProjectionType(type: TProjectionType) {
   return (
@@ -113,7 +108,7 @@ export class ProjectionHelper {
       default:
         d3Projection = null;
     }
-    const centerLat = Math.max(-90, Math.min(90, this.center.lat));
+    const centerLat = clamp(this.center.lat, -90, 90);
     const centerLon = normalizeLongitude(this.center.lon);
 
     d3Projection?.translate([0, 0]).scale(1).rotate([-centerLon, -centerLat]);
@@ -175,10 +170,7 @@ export class ProjectionHelper {
     lon: number,
     radius: number
   ): [number, number, number] {
-    const safeLat = Math.max(
-      -MERCATOR_LAT_LIMIT,
-      Math.min(MERCATOR_LAT_LIMIT, lat)
-    );
+    const safeLat = clamp(lat, -MERCATOR_LAT_LIMIT, MERCATOR_LAT_LIMIT);
     const projected = this.d3Projection?.([normalizeLongitude(lon), safeLat]);
     if (!projected) {
       return [0, 0, 0];
