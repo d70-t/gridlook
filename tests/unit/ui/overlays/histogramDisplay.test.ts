@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import {
   computeBinTooltip,
   histogramHover,
+  selectionPointerDown,
 } from "@/ui/overlays/controls/colorbarUtils.ts";
 import {
   buildHistogramSummary,
@@ -65,5 +66,40 @@ it("centers the tooltip for a constant histogram", () => {
     x: 150,
     frequency: "100.00%",
     beyond: undefined,
+  });
+});
+
+it("jumps the nearest handle outside the selection and allows panning at its edges", () => {
+  const rect = { left: 10, width: 100 };
+  const bounds = {
+    dataBoundsLow: 0,
+    dataBoundsHigh: 100,
+    boundsLow: 20,
+    boundsHigh: 80,
+  };
+  const press = (x: number) => selectionPointerDown(x, rect, bounds);
+  expect(press(20)).toEqual({ handle: "low", value: 10 });
+  expect(press(30)).toEqual({ handle: null });
+  expect(press(90)).toEqual({ handle: null });
+  expect(press(120)).toEqual({ handle: "high", value: 100 });
+  expect(
+    selectionPointerDown(20, rect, { ...bounds, dataBoundsHigh: 0 })
+  ).toBeUndefined();
+});
+
+it("uses the gradient's visible handles when the bounds extend beyond the data", () => {
+  const rect = { left: 0, width: 100 };
+  const bounds = {
+    dataBoundsLow: 0,
+    dataBoundsHigh: 100,
+    boundsLow: 120,
+    boundsHigh: 150,
+  };
+  expect(selectionPointerDown(100, rect, bounds)).toEqual({
+    handle: "low",
+    value: 100,
+  });
+  expect(selectionPointerDown(100, rect, bounds, { low: 1, high: 1 })).toEqual({
+    handle: null,
   });
 });

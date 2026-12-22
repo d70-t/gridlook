@@ -10,25 +10,27 @@ import {
 import Annotation from "chartjs-plugin-annotation";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 
-import { histogramHover, type THistogramTooltip } from "./colorbarUtils.ts";
+import {
+  histogramHover,
+  selectionPointerDown,
+  type THistogramTooltip,
+  type TSelectionBounds,
+} from "./colorbarUtils.ts";
 import HistogramTooltip from "./HistogramTooltip.vue";
 
 import { formatValue } from "@/utils/formatValue.ts";
-import { clamp } from "@/utils/math.ts";
 
 // ---------------------------------------------------------------------------
 // Props & emits
 // ---------------------------------------------------------------------------
 
-const props = defineProps<{
-  fullHistogram?: number[];
-  dataBoundsLow?: number;
-  dataBoundsHigh?: number;
-  boundsLow?: number;
-  boundsHigh?: number;
-  isPannable?: boolean;
-  loading?: boolean;
-}>();
+const props = defineProps<
+  TSelectionBounds & {
+    fullHistogram?: number[];
+    isPannable?: boolean;
+    loading?: boolean;
+  }
+>();
 
 const emit = defineEmits<{
   /** User pressed down on the selected range — caller should begin a pan. */
@@ -373,49 +375,23 @@ function onLeave() {
 }
 
 function onPointerDown(event: PointerEvent) {
-  if (
-    !canvasRef.value ||
-    props.boundsLow === undefined ||
-    props.boundsHigh === undefined ||
-    props.dataBoundsLow === undefined ||
-    props.dataBoundsHigh === undefined
-  ) {
+  const canvas = event.currentTarget as HTMLCanvasElement;
+  const press = selectionPointerDown(
+    event.clientX,
+    canvas.getBoundingClientRect(),
+    props
+  );
+  if (!press) {
     return;
   }
-
-  const rect = canvasRef.value.getBoundingClientRect();
-  const fraction = (event.clientX - rect.left) / rect.width;
-  const dr = props.dataBoundsHigh - props.dataBoundsLow;
-  if (dr <= 0) {
-    return;
-  }
-
-  const lo = (props.boundsLow - props.dataBoundsLow) / dr;
-  const hi = (props.boundsHigh - props.dataBoundsLow) / dr;
-  const value = props.dataBoundsLow + fraction * dr;
-  const el = event.currentTarget as HTMLElement;
 
   clearHover();
   setChartAnnotations();
   chart?.update("none");
-  if (fraction < lo) {
-    emit(
-      "handleDragStart",
-      event,
-      el,
-      "low",
-      clamp(value, props.dataBoundsLow, props.boundsHigh)
-    );
-  } else if (fraction > hi) {
-    emit(
-      "handleDragStart",
-      event,
-      el,
-      "high",
-      Math.min(props.dataBoundsHigh, Math.max(props.boundsLow, value))
-    );
+  if (press.handle) {
+    emit("handleDragStart", event, canvas, press.handle, press.value);
   } else if (props.isPannable) {
-    emit("panStart", event, el);
+    emit("panStart", event, canvas);
   }
 }
 
