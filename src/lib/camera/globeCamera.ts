@@ -12,7 +12,7 @@ import {
 import { getVisibleVerticalSpan } from "./cameraSettings.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
-import { geographicToUnitVector } from "@/utils/earth.ts";
+import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
 
 /*
  * The globe camera is a rigid rotation about the globe's centre plus an
@@ -245,9 +245,7 @@ function holdGlobePointNorthUp(camera: Camera, point: Vector3, under: Vector3) {
       Math.abs(lat) > Math.PI / 2
         ? Infinity
         : Math.abs(lat - degToRad(from.lat)) +
-          degToRad(
-            Math.abs(MathUtils.euclideanModulo(lon - from.lon + 180, 360) - 180)
-          );
+          degToRad(Math.abs(normalizeLongitude(lon - from.lon)));
     if (needed <= turn) {
       turn = needed;
       held = true;
@@ -349,7 +347,7 @@ export function followGlobe(
     const to = getGlobeView(target);
     // the shorter way round
     const angle = (a: number, b: number) =>
-      a + (MathUtils.euclideanModulo(b - a + 180, 360) - 180) * share;
+      a + normalizeLongitude(b - a) * share;
     // the target is north up; the camera turns so too, just after the lock
     setGlobeView(camera, {
       lat: from.lat + (to.lat - from.lat) * share,

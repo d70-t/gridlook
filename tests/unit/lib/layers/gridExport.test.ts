@@ -238,20 +238,24 @@ it("exports coarse global triangles across the full shader longitude domain", as
   expect(image.getBoundingBox()).toEqual([-180, -90, 180, 90]);
 });
 
-it.each([false, true])(
-  "keeps regional triangle bounds with indexed=%s",
-  async (indexed) => {
+it.each([
+  { indexed: false, west: 20, east: 40, expectedWest: 20 },
+  { indexed: true, west: 20, east: 40, expectedWest: 20 },
+  { indexed: true, west: -540, east: -160, expectedWest: -180 },
+])(
+  "keeps regional triangle bounds with indexed=$indexed and west=$west",
+  async ({ indexed, west, east, expectedWest }) => {
     const renderer = createMockRenderer((target, size) =>
       writeTopDownPixelsToReadBuffer(target, size, createSolidPixels(size))
     );
     const blob = await exportGridAsGeoTiffTexture(
       renderer,
-      createTriangleGridScene([10, 20, 30, 20, 10, 40], indexed)
+      createTriangleGridScene([10, west, 30, west, 10, east], indexed)
     );
     const image = await (
       await fromArrayBuffer(await blob.arrayBuffer())
     ).getImage();
-    expect(image.getBoundingBox()).toEqual([20, 10, 40, 30]);
+    expect(image.getBoundingBox()).toEqual([expectedWest, 10, east, 30]);
   }
 );
 
