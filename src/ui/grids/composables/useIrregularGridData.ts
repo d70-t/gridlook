@@ -13,15 +13,9 @@ import {
   castDataVarToFloat32,
   decodeVariableDataAndGetBounds,
 } from "@/lib/data/variableDecoding.ts";
+import type { TIrregularCoordinates } from "@/lib/grids/gridWorkerTypes.ts";
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
-
-type TIrregularCoordinates = {
-  latitudes: Float32Array;
-  longitudes: Float32Array;
-  latitudeShape: number[];
-  longitudeShape: number[];
-};
 
 export type TIrregularFrame = {
   coordinates: TIrregularCoordinates;
