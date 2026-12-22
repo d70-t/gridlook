@@ -41,3 +41,13 @@ export function nearestEquivalentLongitude(
 ) {
   return longitude + 360 * Math.round((reference - longitude) / 360);
 }
+
+/** Whether unwrapped cell centres in either order cover the globe, including one cell width. */
+export function isGlobalLongitudeAxis(longitudes: ArrayLike<number>): boolean {
+  const count = longitudes.length;
+  if (count < 2) {
+    return false;
+  }
+  const span = Math.abs(longitudes[count - 1] - longitudes[0]);
+  return span + span / (count - 1) > 359.5;
+}

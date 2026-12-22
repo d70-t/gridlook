@@ -1,5 +1,5 @@
 import type { TViewFootprint } from "@/lib/projection/viewFootprint.ts";
-import { normalizeLongitude } from "@/utils/earth.ts";
+import { isGlobalLongitudeAxis, normalizeLongitude } from "@/utils/earth.ts";
 
 /** Indices `[start, end)` of a coordinate axis. */
 export type TAxisRange = { start: number; end: number };
@@ -124,13 +124,6 @@ function shrinkColumns(lon: TAxisRange[], factor: number): TAxisRange[] {
     offset += range.end - range.start;
   }
   return ranges;
-}
-
-/** Whether an ascending longitude axis closes on itself around the globe. */
-function isGlobalLongitudeAxis(lons: TAxis) {
-  return lons.length > 1 && lons[0] < lons[lons.length - 1]
-    ? lons[lons.length - 1] - lons[0] + axisStep(lons) > 359.5
-    : false;
 }
 
 /**
