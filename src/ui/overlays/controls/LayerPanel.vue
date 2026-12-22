@@ -66,7 +66,7 @@ import RgbControls from "@/ui/overlays/controls/RgbControls.vue";
 import VolumeControls from "@/ui/overlays/controls/VolumeControls.vue";
 import { BasemapTileType, fetchBasemapCatalog } from "@/utils/basemap.ts";
 import { formatValue } from "@/utils/formatValue.ts";
-import { getVariableGroup } from "@/utils/variableGroup.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 const props = defineProps<{
   modelInfo?: TModelInfo;
@@ -195,10 +195,6 @@ const rgbUnavailableReason = computed(() => {
     ? `This variable has no band-like dimension (3 to ${RGB_MAX_DIMENSION_LENGTH} entries, not time) and no three variables like it`
     : undefined;
 });
-
-function vectorVariableLabel(name: string) {
-  return name.slice(name.lastIndexOf("/") + 1);
-}
 
 function vectorComponentValue(component: "u" | "v") {
   const value = streamlineSelection.value.automatic
@@ -1349,7 +1345,7 @@ function getLayerName(layer: TLayerEntry) {
                   :key="name"
                   :value="name"
                 >
-                  {{ vectorVariableLabel(name) }}
+                  {{ getVariableBasename(name) }}
                 </option>
               </select>
             </span>
@@ -1373,7 +1369,7 @@ function getLayerName(layer: TLayerEntry) {
                   :key="name"
                   :value="name"
                 >
-                  {{ vectorVariableLabel(name) }}
+                  {{ getVariableBasename(name) }}
                 </option>
               </select>
             </span>

@@ -11,6 +11,7 @@ import { isTimeCoordinate } from "@/lib/data/timeHandling.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import type { TDataSource, TModelInfo } from "@/lib/types/GlobeTypes.ts";
 import { isSupportedVolumeCRS } from "@/lib/volume/projectedVolumeMapping.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 function dimensionNames(source: TDataSource) {
   const names =
@@ -127,23 +128,18 @@ export function getVolumeVariables(modelInfo?: TModelInfo) {
     .sort((a, b) => a.localeCompare(b));
 }
 
-function variableGroup(name: string) {
-  const slashIndex = name.lastIndexOf("/");
-  return slashIndex < 0 ? "" : name.slice(0, slashIndex);
-}
-
 export function getVolumeVariablesForGroup(
   modelInfo: TModelInfo | undefined,
   selectedVariable: string
 ) {
-  const selectedGroup = variableGroup(selectedVariable);
+  const selectedGroup = getVariableGroup(selectedVariable);
   const selected = modelInfo?.vars[selectedVariable];
   const spatial = selected
     ? volumeSpatialDimensions(dimensionNames(selected))
     : [];
   return getVolumeVariables(modelInfo).filter(
     (name) =>
-      variableGroup(name) === selectedGroup &&
+      getVariableGroup(name) === selectedGroup &&
       volumeSpatialDimensions(dimensionNames(modelInfo!.vars[name])).join(
         "\0"
       ) === spatial.join("\0") &&
@@ -206,7 +202,7 @@ export function getVolumeUnavailableReason(
 export function preferredVolumeVariable(variableNames: string[]) {
   for (const preferredName of ["clw", "cli"]) {
     const match = variableNames.find(
-      (name) => name.slice(name.lastIndexOf("/") + 1) === preferredName
+      (name) => getVariableBasename(name) === preferredName
     );
     if (match) {
       return match;

@@ -20,7 +20,7 @@ import type {
   TSourceLevel,
   TSources,
 } from "@/lib/types/GlobeTypes.ts";
-import { getVariableGroup } from "@/utils/variableGroup.ts";
+import { getVariableGroup } from "@/utils/variableName.ts";
 
 type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
