@@ -9,6 +9,7 @@ import {
   normalizeLongitude,
   type TUnitVector,
 } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 import { getVariableGroup } from "@/utils/variableGroup.ts";
 
 export type TVectorVariablePair = {
@@ -234,10 +235,6 @@ export function resolveVectorVariablePair(
   }
 
   return undefined;
-}
-
-function clamp(value: number, low: number, high: number) {
-  return Math.max(low, Math.min(high, value));
 }
 
 function percentile(values: number[], fraction: number) {

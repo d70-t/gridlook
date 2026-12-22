@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 
+import { clamp } from "@/utils/math.ts";
+
 const props = defineProps<{
   low: number;
   high: number;
@@ -30,15 +32,11 @@ function hasValidRange(): boolean {
 }
 
 const lowFraction = computed(() =>
-  hasValidRange()
-    ? Math.max(0, Math.min(1, (props.low - props.min) / range.value))
-    : 0
+  hasValidRange() ? clamp((props.low - props.min) / range.value, 0, 1) : 0
 );
 
 const highFraction = computed(() =>
-  hasValidRange()
-    ? Math.max(0, Math.min(1, (props.high - props.min) / range.value))
-    : 1
+  hasValidRange() ? clamp((props.high - props.min) / range.value, 0, 1) : 1
 );
 
 const isPannable = computed(
@@ -129,7 +127,7 @@ function onMove(event: PointerEvent) {
     const dValue = (dx / w) * range.value;
     const selWidth = panStartHigh.value - panStartLow.value;
     const rawLow = panStartLow.value + dValue;
-    const clamped = Math.max(props.min, Math.min(props.max - selWidth, rawLow));
+    const clamped = clamp(rawLow, props.min, props.max - selWidth);
     emit("update:low", clamped);
     emit("update:high", clamped + selWidth);
     return;
@@ -139,10 +137,7 @@ function onMove(event: PointerEvent) {
     return;
   }
   const rect = trackRef.value.getBoundingClientRect();
-  const frac = Math.max(
-    0,
-    Math.min(1, (event.clientX - rect.left) / rect.width)
-  );
+  const frac = clamp((event.clientX - rect.left) / rect.width, 0, 1);
   const value = props.min + frac * range.value;
 
   if (dragging.value === "low") {
@@ -170,10 +165,7 @@ function onTrackPointerDown(event: PointerEvent) {
     return;
   }
   const rect = trackRef.value.getBoundingClientRect();
-  const frac = Math.max(
-    0,
-    Math.min(1, (event.clientX - rect.left) / rect.width)
-  );
+  const frac = clamp((event.clientX - rect.left) / rect.width, 0, 1);
   const value = props.min + frac * range.value;
 
   if (frac < lowFraction.value) {

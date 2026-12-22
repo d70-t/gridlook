@@ -1,5 +1,6 @@
 import type { TViewFootprint } from "@/lib/projection/viewFootprint.ts";
 import { isGlobalLongitudeAxis, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 /** Indices `[start, end)` of a coordinate axis. */
 export type TAxisRange = { start: number; end: number };
@@ -95,8 +96,9 @@ export function shrink(
     centre !== undefined && centre >= range.start && centre < range.end
       ? centre + 0.5
       : (range.start + range.end) / 2;
-  const start = Math.min(
-    Math.max(Math.floor(middle - length / 2), range.start),
+  const start = clamp(
+    Math.floor(middle - length / 2),
+    range.start,
     range.end - length
   );
   return { start, end: start + length };

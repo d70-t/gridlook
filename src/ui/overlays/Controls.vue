@@ -21,7 +21,6 @@ import type { T_GRID_TYPES } from "@/lib/data/gridTypeDetector.ts";
 import { hasLevels, isSameVariable } from "@/lib/data/levels.ts";
 import { getDefaultRange } from "@/lib/data/variableDecoding.ts";
 import {
-  clamp,
   PROJECTION_TYPES,
   type TProjectionType,
 } from "@/lib/projection/projectionUtils.ts";
@@ -33,6 +32,7 @@ import type {
 import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { MOBILE_BREAKPOINT } from "@/ui/common/viewConstants.ts";
+import { clampFiniteOrZero } from "@/utils/math.ts";
 
 const props = defineProps<{
   modelInfo?: TModelInfo;
@@ -322,8 +322,8 @@ function initFromParams() {
     const lat = parseFloat(paramLat.value ?? "0");
     const lon = parseFloat(paramLon.value ?? "0");
     projectionCenter.value = {
-      lat: clamp(lat, -90, 90),
-      lon: clamp(lon, -180, 180),
+      lat: clampFiniteOrZero(lat, -90, 90),
+      lon: clampFiniteOrZero(lon, -180, 180),
     };
   }
   if (paramBoundHigh.value && paramBoundLow.value) {

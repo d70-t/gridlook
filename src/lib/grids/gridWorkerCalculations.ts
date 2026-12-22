@@ -3,6 +3,7 @@ import KDBush from "kdbush";
 import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
 import { normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 export function shouldFlipCartesianTriangle(
   x0: number,
@@ -37,10 +38,7 @@ export function buildSerializedGeoSampleIndexData(
 ): TSerializedGeoSampleIndexData {
   const index = new KDBush(latitudes.length);
   for (let sampleIndex = 0; sampleIndex < latitudes.length; sampleIndex++) {
-    latitudes[sampleIndex] = Math.max(
-      -90,
-      Math.min(90, latitudes[sampleIndex])
-    );
+    latitudes[sampleIndex] = clamp(latitudes[sampleIndex], -90, 90);
     longitudes[sampleIndex] = normalizeLongitude(longitudes[sampleIndex]);
     // NaN corrupts the k-d tree. Samples without a position are indexed at
     // 0/0 to keep ids positional and are skipped by findNearest.

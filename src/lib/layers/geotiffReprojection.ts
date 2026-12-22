@@ -11,6 +11,7 @@ import proj4 from "proj4";
 
 import { resolveEpsgCode } from "@/lib/data/crsLookup.ts";
 import { nearestEquivalentLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const GeoTiffModelType = {
   PROJECTED: 1,
@@ -136,7 +137,7 @@ export function triangulateGrid(
 
 function clampCells(spanDegrees: number) {
   const cells = Math.ceil(spanDegrees / SEED_CELL_DEGREES);
-  return Math.max(1, Math.min(MAX_SEED_CELLS, cells));
+  return clamp(cells, 1, MAX_SEED_CELLS);
 }
 
 /** A seed grid sized to the lon/lat span of the raster's corners. */

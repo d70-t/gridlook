@@ -1,10 +1,11 @@
 import { degToRad } from "@/utils/angles.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const CAMERA_VERTICAL_FOV_DEGREES = 7.5;
 
 export function getGlobeMovementScale(distance: number) {
   // Below one globe radius of altitude, keep navigation proportional to height.
-  return Math.min(1, Math.max(0, distance - 1));
+  return clamp(distance - 1, 0, 1);
 }
 
 export function getVisibleVerticalSpan(

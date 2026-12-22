@@ -43,7 +43,7 @@ import { getDefaultRange } from "@/lib/data/variableDecoding.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { isSupportedGeoJsonLayerFile } from "@/lib/layers/geojsonLayerFormats.ts";
 import { loadTextures } from "@/lib/layers/textureStore.ts";
-import { PROJECTION_TYPES, clamp } from "@/lib/projection/projectionUtils.ts";
+import { PROJECTION_TYPES } from "@/lib/projection/projectionUtils.ts";
 import {
   availableColormaps,
   type TColorMap,
@@ -97,6 +97,7 @@ import GeoJsonHoverReadout from "@/ui/overlays/GeoJsonHoverReadout.vue";
 import GeoJsonLegend from "@/ui/overlays/GeoJsonLegend.vue";
 import HoverReadout from "@/ui/overlays/HoverReadout.vue";
 import InfoPanel from "@/ui/overlays/InfoPanel.vue";
+import { clampFiniteOrZero } from "@/utils/math.ts";
 
 const props = defineProps<{ src: string }>();
 
@@ -141,8 +142,8 @@ if (urlParams.get("mode") === PresenterRole.DISPLAY) {
     const lat = parseFloat(urlParameterStore.paramLat ?? "0");
     const lon = parseFloat(urlParameterStore.paramLon ?? "0");
     store.projectionCenter = {
-      lat: clamp(lat, -90, 90),
-      lon: clamp(lon, -180, 180),
+      lat: clampFiniteOrZero(lat, -90, 90),
+      lon: clampFiniteOrZero(lon, -180, 180),
     };
   }
 }

@@ -7,6 +7,7 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { formatValue } from "@/utils/formatValue";
+import { clamp } from "@/utils/math.ts";
 
 const store = useGlobeControlStore();
 const { hoveredGridPoint, colormap, invertColormap, selection } =
@@ -73,7 +74,7 @@ watch(
     }
 
     let t = (point.value - selection.value.low) / range;
-    t = Math.max(0, Math.min(1, t));
+    t = clamp(t, 0, 1);
     if (invertColormap.value) {
       t = 1 - t;
     }

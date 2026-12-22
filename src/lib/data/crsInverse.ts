@@ -1,6 +1,7 @@
 import proj4 from "proj4";
 
 import { radToDeg } from "@/utils/angles.ts";
+import { clamp } from "@/utils/math.ts";
 
 /**
  * Inverse projection (x/y in the CRS to lon/lat on WGS84) over typed arrays.
@@ -186,7 +187,7 @@ function tabulate(
   const perStep = 1 / step;
   return (value: number) => {
     const position = value * perStep;
-    const k = Math.min(Math.max(Math.floor(position), 1), intervals);
+    const k = clamp(Math.floor(position), 1, intervals);
     const u = position - k;
     const before = u + 1;
     const after = u - 1;

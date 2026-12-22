@@ -1,5 +1,4 @@
 import {
-  MathUtils,
   Quaternion,
   Raycaster,
   Sphere,
@@ -13,6 +12,7 @@ import { getVisibleVerticalSpan } from "./cameraSettings.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
 import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 /*
  * The globe camera is a rigid rotation about the globe's centre plus an
@@ -124,7 +124,7 @@ function turnGlobe(camera: Camera, turn: Quaternion) {
 function moveGlobeNorthUp(camera: Camera, north: number, east: number) {
   const { lat, lon } = getGlobeView(camera);
   setGlobeView(camera, {
-    lat: MathUtils.clamp(lat + radToDeg(north), -90, 90),
+    lat: clamp(lat + radToDeg(north), -90, 90),
     lon: lon + radToDeg(east),
     bearing: 0,
   });

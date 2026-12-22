@@ -34,6 +34,7 @@ import {
 } from "@/lib/shaders/gridShaders.ts";
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
+import { clamp } from "@/utils/math.ts";
 
 const props = defineProps<{
   datasources?: TSources;
@@ -209,9 +210,10 @@ function updateLOD() {
     return;
   }
   const zoomFactor = 1 / camera.position.length();
-  const normalizedSpacing = Math.max(
+  const normalizedSpacing = clamp(
+    (Math.log10(estimatedSpacing.value) + 4) / 3,
     0.2,
-    Math.min(1.0, (Math.log10(estimatedSpacing.value) + 4) / 3)
+    1.0
   );
   const basePointSize =
     estimatedSpacing.value *

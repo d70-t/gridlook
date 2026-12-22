@@ -35,6 +35,7 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
+import { clamp } from "@/utils/math.ts";
 
 export type TVolumeContext = {
   dimensionNames: string[];
@@ -107,7 +108,7 @@ export function useVolume(options: TOptions) {
     if (revision !== requestRevision || disposed) {
       return;
     }
-    const rounded = Math.max(0, Math.min(100, Math.round(progress)));
+    const rounded = clamp(Math.round(progress), 0, 100);
     store.volumeProgress = Math.max(store.volumeProgress ?? 0, rounded);
   }
 

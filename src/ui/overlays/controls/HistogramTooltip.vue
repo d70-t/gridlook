@@ -3,6 +3,8 @@ import { onMounted, onUpdated, ref } from "vue";
 
 import type { THistogramTooltip } from "./colorbarUtils.ts";
 
+import { clamp } from "@/utils/math.ts";
+
 const props = defineProps<{ tooltip: THistogramTooltip }>();
 const box = ref<HTMLElement>();
 
@@ -12,7 +14,7 @@ function position() {
   const { x, top } = props.tooltip;
   const margin = 4;
   const edge = width / 2 + margin;
-  el.style.left = `${Math.max(edge, Math.min(x, window.innerWidth - edge))}px`;
+  el.style.left = `${clamp(x, edge, window.innerWidth - edge)}px`;
   const above = top - margin - height;
   el.style.top = `${above < margin ? top + margin : above}px`;
 }

@@ -14,6 +14,7 @@ import {
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import { degToRad } from "@/utils/angles.ts";
+import { clamp } from "@/utils/math.ts";
 
 type UseGridSnapshotOptions = {
   canvas: Ref<HTMLCanvasElement | undefined>;
@@ -43,10 +44,10 @@ function clampSnapshotRect(
   w: number,
   h: number
 ): TSnapshotRect {
-  const x1 = Math.max(0, Math.min(w, Math.floor(rect.x)));
-  const y1 = Math.max(0, Math.min(h, Math.floor(rect.y)));
-  const x2 = Math.max(0, Math.min(w, Math.ceil(rect.x + rect.width)));
-  const y2 = Math.max(0, Math.min(h, Math.ceil(rect.y + rect.height)));
+  const x1 = clamp(Math.floor(rect.x), 0, w);
+  const y1 = clamp(Math.floor(rect.y), 0, h);
+  const x2 = clamp(Math.ceil(rect.x + rect.width), 0, w);
+  const y2 = clamp(Math.ceil(rect.y + rect.height), 0, h);
 
   if (x2 <= x1 || y2 <= y1) {
     return getFullSnapshotRect(w, h);
@@ -288,7 +289,7 @@ export function useGridSnapshot(deps: UseGridSnapshotOptions) {
         maxTextureSize / glCanvas.height
       )
     );
-    const safeScale = Math.max(1, Math.min(requestedScale, maxScale));
+    const safeScale = clamp(requestedScale, 1, maxScale);
 
     return {
       width: Math.max(1, Math.floor(glCanvas.width * safeScale)),

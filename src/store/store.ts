@@ -40,6 +40,7 @@ import {
 } from "@/utils/basemap.ts";
 import type { TCatalog } from "@/utils/catalog.ts";
 import type { THistogramSummary } from "@/utils/histogram.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const HOVERED_GRID_POINT_STATUS = {
   VALUE: "value",
@@ -774,7 +775,7 @@ export const useGlobeControlStore = defineStore("globeControl", {
         return;
       }
       const [entry] = this.layerStack.splice(fromIndex, 1);
-      const clamped = Math.max(0, Math.min(this.layerStack.length, toIndex));
+      const clamped = clamp(toIndex, 0, this.layerStack.length);
       this.layerStack.splice(clamped, 0, entry);
     },
     requestGridExport() {
@@ -830,7 +831,7 @@ export const useGlobeControlStore = defineStore("globeControl", {
         0,
         (this.streamlineLevelInfo?.values.length ?? 1) - 1
       );
-      const nextIndex = Math.min(maximum, Math.max(0, Math.trunc(index)));
+      const nextIndex = clamp(Math.trunc(index), 0, maximum);
       if (this.streamlineLevelIndex === nextIndex) {
         return;
       }

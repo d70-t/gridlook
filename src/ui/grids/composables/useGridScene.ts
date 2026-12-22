@@ -70,6 +70,7 @@ import {
 } from "@/ui/common/viewConstants.ts";
 import { degToRad } from "@/utils/angles.ts";
 import { EARTH_RADIUS_METERS, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 type UseGridSceneOptions = {
   projectionHelper: ComputedRef<ProjectionHelper>;
@@ -766,7 +767,7 @@ export function useGridScene(options: UseGridSceneOptions) {
   function syncProjectionCenterFromCamera(cam: THREE.PerspectiveCamera) {
     const center = getGlobeView(cam);
     const nextCenter = {
-      lat: roundProjectionCenter(Math.max(-90, Math.min(90, center.lat))),
+      lat: roundProjectionCenter(clamp(center.lat, -90, 90)),
       lon: roundProjectionCenter(normalizeLongitude(center.lon)),
     };
     const currentCenter = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
@@ -1064,7 +1065,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     let newLon = dragStartCenterLon + deltaX * lonSensitivity;
     let newLat = dragStartCenterLat - deltaY * latSensitivity;
 
-    newLat = Math.round(Math.max(-90, Math.min(90, newLat)) * 100) / 100;
+    newLat = Math.round(clamp(newLat, -90, 90) * 100) / 100;
     newLon = Math.round(normalizeLongitude(newLon) * 100) / 100;
 
     projectionCenter.value = { lat: newLat, lon: newLon };
@@ -1107,8 +1108,9 @@ export function useGridScene(options: UseGridSceneOptions) {
 
   /** Runs the animation callbacks; returns the seconds since the last frame. */
   function runAnimationCallbacks(timestamp: number) {
-    const deltaSeconds = Math.min(
-      Math.max((timestamp - (lastAnimationTime ?? timestamp)) / 1000, 0),
+    const deltaSeconds = clamp(
+      (timestamp - (lastAnimationTime ?? timestamp)) / 1000,
+      0,
       0.1
     );
     lastAnimationTime = timestamp;
