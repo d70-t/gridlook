@@ -4,6 +4,7 @@ import { screenToGeo, type TViewport } from "./distanceScale.ts";
 import { ProjectionHelper } from "./projectionUtils.ts";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { smallestEnclosingArc } from "@/utils/array.ts";
 import { normalizeLongitude } from "@/utils/earth.ts";
 
 /** Lat/lon box (degrees) holding the part of the surface the camera sees. */
@@ -52,18 +53,9 @@ function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
 
 /** The shortest arc holding every longitude, as its western edge and extent. */
 export function longitudeArc(lons: number[]) {
-  const sorted = lons
-    .map((lon) => normalizeLongitude(lon))
-    .sort((a, b) => a - b);
-  let gap = sorted[0] + 360 - sorted[sorted.length - 1];
-  let start = sorted[0];
-  for (let index = 1; index < sorted.length; index++) {
-    if (sorted[index] - sorted[index - 1] > gap) {
-      gap = sorted[index] - sorted[index - 1];
-      start = sorted[index];
-    }
-  }
-  return { lonStart: start, lonSpan: 360 - gap };
+  const normalized = lons.map((lon) => normalizeLongitude(lon));
+  const { start, span } = smallestEnclosingArc(normalized, 360);
+  return { lonStart: start, lonSpan: span };
 }
 
 function boundingBox(lons: number[], lats: number[], onGlobe: boolean) {

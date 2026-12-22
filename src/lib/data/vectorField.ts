@@ -2,6 +2,7 @@ import { around, distance } from "geokdbush";
 import KDBush from "kdbush";
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { finiteBounds } from "@/utils/array.ts";
 import {
   geographicToUnitVector,
   isGlobalLongitudeAxis,
@@ -259,23 +260,6 @@ function calculateReferenceSpeed(uData: Float32Array, vData: Float32Array) {
   }
 
   return Math.max(percentile(speeds, 0.9), Number.EPSILON);
-}
-
-function finiteBounds(values: Float32Array) {
-  let minimum = Infinity;
-  let maximum = -Infinity;
-
-  for (const value of values) {
-    if (Number.isFinite(value)) {
-      minimum = Math.min(minimum, value);
-      maximum = Math.max(maximum, value);
-    }
-  }
-
-  return {
-    minimum,
-    maximum,
-  };
 }
 
 function regularAxis(minimum: number, maximum: number) {
@@ -787,12 +771,12 @@ export class IrregularVectorField implements TStreamlineVectorField {
 
     const longitudeBounds = finiteBounds(this.longitudes);
 
-    this.latitudeMin = Math.max(-89.5, latitudeBounds.minimum);
+    this.latitudeMin = Math.max(-89.5, latitudeBounds.min);
 
-    this.latitudeMax = Math.min(89.5, latitudeBounds.maximum);
+    this.latitudeMax = Math.min(89.5, latitudeBounds.max);
 
-    this.longitudeMin = longitudeBounds.minimum;
-    this.longitudeMax = longitudeBounds.maximum;
+    this.longitudeMin = longitudeBounds.min;
+    this.longitudeMax = longitudeBounds.max;
 
     this.isGlobal = this.longitudeMax - this.longitudeMin > 300;
 
