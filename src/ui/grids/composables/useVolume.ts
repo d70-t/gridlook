@@ -7,6 +7,8 @@ import {
   type Ref,
 } from "vue";
 
+import { getLayerRenderOrder } from "../layerOrder.ts";
+
 import { variableOnLevel } from "@/lib/data/levels.ts";
 import { getMax3DTextureSize, VolumeLayer } from "@/lib/layers/volumeLayer.ts";
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
@@ -55,17 +57,6 @@ type TOptions = {
   onProjectionChange: (callback: () => void) => void;
   onMotionStateChange: (callback: () => void) => void;
 };
-
-function renderOrder(store: ReturnType<typeof useGlobeControlStore>) {
-  const gridIndex = store.layerStack.findIndex(
-    (entry) => entry.id === BUILTIN_LAYER_IDS.GRID
-  );
-  const volumeIndex = store.layerStack.findIndex(
-    (entry) => entry.id === BUILTIN_LAYER_IDS.VOLUME
-  );
-  const delta = gridIndex - volumeIndex;
-  return delta > 0 ? 10 + delta : Math.max(delta, -9);
-}
 
 function normalizeCellCoordinates(
   coordinates: Float64Array | undefined,
@@ -128,7 +119,9 @@ export function useVolume(options: TOptions) {
       (candidate) => candidate.id === BUILTIN_LAYER_IDS.VOLUME
     );
     layer.setOpacity(entry?.opacity ?? LAYER_OPACITY.MAX);
-    layer.setRenderOrder(renderOrder(store));
+    layer.setRenderOrder(
+      getLayerRenderOrder(store.layerStack, BUILTIN_LAYER_IDS.VOLUME)
+    );
     layer.setProjection(options.projectionHelper.value);
     layer.object.visible = Boolean(hasData && entry?.visible);
     options.redraw();

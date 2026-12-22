@@ -4,6 +4,8 @@ import { storeToRefs } from "pinia";
 import * as THREE from "three";
 import { onScopeDispose, watch, type ComputedRef, type Ref } from "vue";
 
+import { getLayerRenderOrder } from "../layerOrder.ts";
+
 import { BasemapLayer, sampleViewGeoPoints } from "@/lib/layers/basemap.ts";
 import {
   chooseTileWindow,
@@ -106,16 +108,6 @@ const BASEMAP_WINDOW_MAX_WAIT_MS = 100;
 // A new tile zoom waits until zooming has paused this long, so the levels
 // passed on the way are never downloaded.
 const BASEMAP_ZOOM_DELAY_MS = 100;
-
-export function getLayerRenderOrder(
-  stack: readonly TLayerEntry[],
-  layerId: string
-) {
-  const gridIndex = stack.findIndex((entry) => entry.kind === LAYER_KINDS.GRID);
-  const layerIndex = stack.findIndex((entry) => entry.id === layerId);
-  const delta = gridIndex - layerIndex;
-  return delta > 0 ? 10 + delta : Math.max(delta, -9);
-}
 
 /* eslint-disable-next-line max-lines-per-function */
 export function useGridOverlays(options: UseGridOverlaysOptions) {
