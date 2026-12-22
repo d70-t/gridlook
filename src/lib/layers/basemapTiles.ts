@@ -2,6 +2,7 @@
 // are normalised to [0, 1] with y = 0 at the northern edge, like tile indices.
 
 import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { smallestEnclosingArc } from "@/utils/array.ts";
 import { BasemapTileSize, type TBasemapEntry } from "@/utils/basemap.ts";
 import { clamp } from "@/utils/math.ts";
 
@@ -202,24 +203,6 @@ export function getViewZoom(grid: (TGeoPoint | null)[][], pixelStep: number) {
   return Math.log2(1 / (getMercatorPerPixel(grid, pixelStep) * TILE_SIZE));
 }
 
-/**
- * Shortest longitude arc containing all points, as Mercator start and span.
- * The arc starts after the largest gap between neighbouring longitudes.
- */
-function getMercatorXRange(xs: number[]) {
-  const sorted = [...xs].sort((a, b) => a - b);
-  let largestGap = sorted[0] + 1 - sorted[sorted.length - 1];
-  let start = sorted[0];
-  for (let index = 1; index < sorted.length; index++) {
-    const gap = sorted[index] - sorted[index - 1];
-    if (gap > largestGap) {
-      largestGap = gap;
-      start = sorted[index];
-    }
-  }
-  return { start, span: 1 - largestGap };
-}
-
 function getWindowAtZoom(
   zoom: number,
   xRange: { start: number; span: number },
@@ -291,7 +274,7 @@ export function chooseTileWindow(
       yMax = y;
     }
   }
-  const xRange = getMercatorXRange(xs);
+  const xRange = smallestEnclosingArc(xs, 1);
 
   // ponytail: one zoom for the whole view. Views spanning very different
   // scales (globe horizon, high latitudes) drop a level everywhere once the
