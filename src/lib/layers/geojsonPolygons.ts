@@ -61,14 +61,8 @@ function prepareRing(ring: number[][]): number[][] {
 function longitudeWinding(ring: number[][]): number {
   let winding = 0;
   for (let i = 0; i < ring.length; i++) {
-    let step = ring[(i + 1) % ring.length][0] - ring[i][0];
-    while (step > 180) {
-      step -= 360;
-    }
-    while (step < -180) {
-      step += 360;
-    }
-    winding += step;
+    const step = ring[(i + 1) % ring.length][0] - ring[i][0];
+    winding += unwrapLongitude(step, 0);
   }
   return winding;
 }

@@ -1,7 +1,10 @@
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { expect, it } from "vitest";
 
-import { geojson2gpuLineSegmentsGeometry } from "@/lib/layers/geojson.ts";
+import {
+  geojson2gpuLineSegmentsGeometry,
+  unwrapLongitude,
+} from "@/lib/layers/geojson.ts";
 import {
   featureLines,
   featurePoints,
@@ -18,6 +21,13 @@ import {
   ProjectionHelper,
   PROJECTION_TYPES,
 } from "@/lib/projection/projectionUtils.ts";
+
+it("preserves the direction of GeoJSON edges spanning half a turn", () => {
+  expect(unwrapLongitude(-170, 10)).toBe(-170);
+  expect(unwrapLongitude(190, 10)).toBe(190);
+  expect(unwrapLongitude(-530, 10)).toBe(-170);
+  expect(unwrapLongitude(550, 10)).toBe(190);
+});
 
 const helper = new ProjectionHelper(PROJECTION_TYPES.NEARSIDE_PERSPECTIVE, {
   lat: 0,

@@ -10,6 +10,7 @@ import {
 import proj4 from "proj4";
 
 import { resolveEpsgCode } from "@/lib/data/crsLookup.ts";
+import { nearestEquivalentLongitude } from "@/utils/earth.ts";
 
 export const GeoTiffModelType = {
   PROJECTED: 1,
@@ -186,7 +187,8 @@ export function buildReprojectionMesh(
   }
   const toUnwrappedLonLat = (x: number, y: number): [number, number] => {
     const [lon, lat] = transform.toLonLat(x, y);
-    return [lon - 360 * Math.round((lon - centerLon) / 360), lat];
+    // Mirror longitudes so an exact half-turn falls west of the raster centre.
+    return [-nearestEquivalentLongitude(-lon, -centerLon), lat];
   };
   const corners = [
     [0, 0],

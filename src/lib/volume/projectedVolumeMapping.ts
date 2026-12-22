@@ -9,6 +9,7 @@ import {
 import type { TProjectedVolumeGrid } from "./volumeGrid.ts";
 
 import { transformProjectedAxesToLonLat } from "@/lib/data/coordinateVariables.ts";
+import { nearestEquivalentLongitude } from "@/utils/earth.ts";
 
 const VOLUME_PROJECTIONS = {
   MERCATOR: "merc",
@@ -53,7 +54,7 @@ function wrapToAxis(
   wrap: boolean
 ) {
   return wrap
-    ? value + 360 * Math.round(((axis.min + axis.max) / 2 - value) / 360)
+    ? nearestEquivalentLongitude(value, (axis.min + axis.max) / 2)
     : value;
 }
 

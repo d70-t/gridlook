@@ -4,6 +4,7 @@ import KDBush from "kdbush";
 import { degToRad, radToDeg } from "@/utils/angles.ts";
 import {
   geographicToUnitVector,
+  nearestEquivalentLongitude,
   normalizeLongitude,
   type TUnitVector,
 } from "@/utils/earth.ts";
@@ -246,10 +247,6 @@ function isGlobalLongitudeAxis(longitudes: Float32Array) {
 
 function clamp(value: number, low: number, high: number) {
   return Math.max(low, Math.min(high, value));
-}
-
-function nearestEquivalentLongitude(longitude: number, reference: number) {
-  return longitude + 360 * Math.round((reference - longitude) / 360);
 }
 
 function percentile(values: number[], fraction: number) {

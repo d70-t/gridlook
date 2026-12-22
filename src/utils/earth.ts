@@ -33,3 +33,11 @@ export function geographicToUnitVector(
 export function normalizeLongitude(lon: number, start = -180): number {
   return ((((lon - start) % 360) + 360) % 360) + start;
 }
+
+/** Shift by whole turns to the longitude nearest the reference, choosing east on ties. */
+export function nearestEquivalentLongitude(
+  longitude: number,
+  reference: number
+) {
+  return longitude + 360 * Math.round((reference - longitude) / 360);
+}
