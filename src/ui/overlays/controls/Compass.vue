@@ -2,8 +2,8 @@
 import { storeToRefs } from "pinia";
 import { computed } from "vue";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 const store = useGlobeControlStore();
 const { bearing, northLocked } = storeToRefs(store);
@@ -11,7 +11,7 @@ const { bearing, northLocked } = storeToRefs(store);
 /** A bearing in [-180, 180], to a tenth of a degree. */
 function normalizeBearing(degrees: number) {
   // Bearings and longitudes both wrap modulo 360° into the same signed range.
-  const turned = ProjectionHelper.normalizeLongitude(degrees);
+  const turned = normalizeLongitude(degrees);
   return Math.round(turned * 10) / 10;
 }
 

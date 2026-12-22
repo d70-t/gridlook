@@ -1,5 +1,5 @@
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import type { TViewFootprint } from "@/lib/projection/viewFootprint.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 /** Indices `[start, end)` of a coordinate axis. */
 export type TAxisRange = { start: number; end: number };
@@ -150,7 +150,7 @@ function longitudeRanges(
     return whole;
   }
   // The arc, shifted to start within one turn east of the axis' first cell.
-  const start = ProjectionHelper.normalizeLongitude(west, lons[0]);
+  const start = normalizeLongitude(west, lons[0]);
   const ranges: TAxisRange[] = [];
   for (const shift of [0, -360]) {
     const range = axisRange(lons, start + shift, start + span + shift);

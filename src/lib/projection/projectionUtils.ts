@@ -8,7 +8,7 @@ import {
 import { createAzimuthalHybridRaw } from "./azimuthalHybrid.ts";
 
 import { radToDeg } from "@/utils/angles.ts";
-import { geographicToUnitVector } from "@/utils/earth.ts";
+import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
 
 export const PROJECTION_TYPES = {
   NEARSIDE_PERSPECTIVE: "nearside_perspective",
@@ -114,19 +114,10 @@ export class ProjectionHelper {
         d3Projection = null;
     }
     const centerLat = Math.max(-90, Math.min(90, this.center.lat));
-    const centerLon = ProjectionHelper.normalizeLongitude(this.center.lon);
+    const centerLon = normalizeLongitude(this.center.lon);
 
     d3Projection?.translate([0, 0]).scale(1).rotate([-centerLon, -centerLat]);
     return d3Projection;
-  }
-
-  /**
-   * Wrap degrees to [start, start + 360), defaulting to [-180, 180).
-   * Avoid passing this method directly to `map` or `Array.from` because the
-   * element index becomes `start`. Use `(lon) => ProjectionHelper.normalizeLongitude(lon)`.
-   */
-  static normalizeLongitude(lon: number, start = -180): number {
-    return ((((lon - start) % 360) + 360) % 360) + start;
   }
 
   static cartesianToLatLon(x: number, y: number, z: number) {
@@ -161,7 +152,7 @@ export class ProjectionHelper {
     latLonOffset: number,
     radius = 1.0
   ): void {
-    const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+    const normalizedLon = normalizeLongitude(lon);
     latLonOut[latLonOffset] = lat;
     latLonOut[latLonOffset + 1] = normalizedLon;
     const [x, y, z] = this.project(lat, normalizedLon, radius);
@@ -188,10 +179,7 @@ export class ProjectionHelper {
       -MERCATOR_LAT_LIMIT,
       Math.min(MERCATOR_LAT_LIMIT, lat)
     );
-    const projected = this.d3Projection?.([
-      ProjectionHelper.normalizeLongitude(lon),
-      safeLat,
-    ]);
+    const projected = this.d3Projection?.([normalizeLongitude(lon), safeLat]);
     if (!projected) {
       return [0, 0, 0];
     }
@@ -207,10 +195,7 @@ export class ProjectionHelper {
     // CPU projection is still needed where geometry is built on the CPU
     // (e.g., flat masks and initial mesh positions). GPU projection only
     // applies when using shader materials with latLon attributes.
-    const projected = this.d3Projection?.([
-      ProjectionHelper.normalizeLongitude(lon),
-      lat,
-    ]);
+    const projected = this.d3Projection?.([normalizeLongitude(lon), lat]);
     if (!projected) {
       return [0, 0, 0];
     }

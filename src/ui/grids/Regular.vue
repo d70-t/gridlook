@@ -86,7 +86,6 @@ import {
   setupProjectionGeometryWrap,
   updateProjectionMeshes,
 } from "@/lib/projection/projectionEdgeQuality.ts";
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import {
   BACKDROP_RENDER_ORDER,
   backdropMaterial,
@@ -104,6 +103,7 @@ import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 import { ToastType, useToast } from "@/ui/common/useToast.ts";
 import { nearestIndex } from "@/utils/array.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 const props = defineProps<{
   datasources?: TSources;
@@ -570,7 +570,7 @@ function generateGridIndices(latCount: number, lonCount: number) {
 }
 
 function normalizeLongitudes(longitudes: Float32Array): Float32Array {
-  return longitudes.map((lon) => ProjectionHelper.normalizeLongitude(lon, 0));
+  return longitudes.map((lon) => normalizeLongitude(lon, 0));
 }
 
 function subsampleCoords(
@@ -1002,9 +1002,7 @@ function buildHoverSamples(rawData: Float32Array): TGeoSampleIndex {
       if (
         windowed &&
         (Math.abs(lats[latIdx] - nativeLat) > latReach ||
-          Math.abs(
-            ProjectionHelper.normalizeLongitude(lons[lonIdx] - nativeLon)
-          ) > lonReach)
+          Math.abs(normalizeLongitude(lons[lonIdx] - nativeLon)) > lonReach)
       ) {
         return null;
       }
@@ -1017,7 +1015,7 @@ function buildHoverSamples(rawData: Float32Array): TGeoSampleIndex {
 
       return {
         lat,
-        lon: ProjectionHelper.normalizeLongitude(lon),
+        lon: normalizeLongitude(lon),
         value: rawData[latIdx * lonCount + lonIdx],
       };
     },

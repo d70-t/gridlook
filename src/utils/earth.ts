@@ -24,3 +24,12 @@ export function geographicToUnitVector(
   target.z = Math.sin(lat);
   return target;
 }
+
+/**
+ * Wrap degrees to [start, start + 360), defaulting to [-180, 180).
+ * Avoid passing this function directly to `map` or `Array.from` because the
+ * element index becomes `start`. Use `(lon) => normalizeLongitude(lon)`.
+ */
+export function normalizeLongitude(lon: number, start = -180): number {
+  return ((((lon - start) % 360) + 360) % 360) + start;
+}

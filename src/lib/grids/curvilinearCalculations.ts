@@ -1,7 +1,8 @@
 import { buildSerializedGeoSampleIndexData } from "./gridWorkerCalculations.ts";
 import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 export type TCurvilinearGrid = {
   latitudes: Float32Array;
@@ -75,9 +76,7 @@ export function detectCurvilinearColumnPeriodicity(
   for (let column = 0; column < sampleCount; column++) {
     const longitude = longitudes[sampleRow * ni + column];
     const nextLongitude = longitudes[sampleRow * ni + column + 1];
-    const spacing = Math.abs(
-      ProjectionHelper.normalizeLongitude(nextLongitude - longitude)
-    );
+    const spacing = Math.abs(normalizeLongitude(nextLongitude - longitude));
     if (spacing > 0) {
       spacingTotal += spacing;
       validSpacingCount++;
@@ -88,9 +87,7 @@ export function detectCurvilinearColumnPeriodicity(
   }
   const firstLongitude = longitudes[sampleRow * ni];
   const lastLongitude = longitudes[sampleRow * ni + ni - 1];
-  const wrapGap = Math.abs(
-    ProjectionHelper.normalizeLongitude(firstLongitude - lastLongitude)
-  );
+  const wrapGap = Math.abs(normalizeLongitude(firstLongitude - lastLongitude));
   return wrapGap < (spacingTotal / validSpacingCount) * 4;
 }
 
@@ -143,9 +140,7 @@ function sampleCoordinate(
       }
       lat += rowWeight * columnWeight * pointLat;
       lon +=
-        rowWeight *
-        columnWeight *
-        ProjectionHelper.normalizeLongitude(pointLon - referenceLon);
+        rowWeight * columnWeight * normalizeLongitude(pointLon - referenceLon);
     }
   }
   return { lat: lat < -90 ? -90 : lat > 90 ? 90 : lat, lon };

@@ -5,12 +5,12 @@ import {
   type TAxisRange,
 } from "./viewWindow.ts";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import {
   longitudeArc,
   type TViewFootprint,
 } from "@/lib/projection/viewFootprint.ts";
 import { nearestIndex } from "@/utils/array.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 /**
  * The part of a projected level that is loaded: index ranges on its `y`
@@ -205,9 +205,8 @@ export function extentsOverlap(a: TGeoExtent, b: TGeoExtent) {
   return (
     a.lonSpan >= 360 ||
     b.lonSpan >= 360 ||
-    ProjectionHelper.normalizeLongitude(b.lonStart - a.lonStart, 0) <=
-      a.lonSpan ||
-    ProjectionHelper.normalizeLongitude(a.lonStart - b.lonStart, 0) <= b.lonSpan
+    normalizeLongitude(b.lonStart - a.lonStart, 0) <= a.lonSpan ||
+    normalizeLongitude(a.lonStart - b.lonStart, 0) <= b.lonSpan
   );
 }
 

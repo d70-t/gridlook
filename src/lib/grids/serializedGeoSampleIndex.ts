@@ -3,7 +3,7 @@ import KDBush from "kdbush";
 
 import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 type TSerializedGeoSampleIndex = {
   findNearest(
@@ -20,7 +20,7 @@ export function createSerializedGeoSampleIndex(
     findNearest(lat, lon) {
       const nearest = around(
         index,
-        ProjectionHelper.normalizeLongitude(lon),
+        normalizeLongitude(lon),
         Math.max(-90, Math.min(90, lat)),
         1,
         Infinity,

@@ -1,12 +1,13 @@
 import { around, distance } from "geokdbush";
 import KDBush from "kdbush";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import { degToRad, radToDeg } from "@/utils/angles.ts";
-import { geographicToUnitVector, type TUnitVector } from "@/utils/earth.ts";
+import {
+  geographicToUnitVector,
+  normalizeLongitude,
+  type TUnitVector,
+} from "@/utils/earth.ts";
 import { getVariableGroup } from "@/utils/variableGroup.ts";
-
-const { normalizeLongitude } = ProjectionHelper;
 
 export type TVectorVariablePair = {
   u: string;

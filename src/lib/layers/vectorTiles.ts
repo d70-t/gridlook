@@ -12,8 +12,8 @@ import {
 } from "./basemapLabels.ts";
 import { mercatorYToLat, TILE_SIZE, type TTileSource } from "./basemapTiles.ts";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import type { TBasemapOptions } from "@/utils/basemap.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 export type TVectorDrawOptions = Pick<TBasemapOptions, "water" | "land">;
 
@@ -101,7 +101,7 @@ function extractLayerLabels(
       name,
       ...label,
       lat: mercatorYToLat((source.y + point.y / layer.extent) / tiles),
-      lon: ProjectionHelper.normalizeLongitude(lon),
+      lon: normalizeLongitude(lon),
     });
   }
   return labels;

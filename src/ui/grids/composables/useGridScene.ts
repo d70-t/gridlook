@@ -69,7 +69,7 @@ import {
   MOBILE_BREAKPOINT,
 } from "@/ui/common/viewConstants.ts";
 import { degToRad } from "@/utils/angles.ts";
-import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
+import { EARTH_RADIUS_METERS, normalizeLongitude } from "@/utils/earth.ts";
 
 type UseGridSceneOptions = {
   projectionHelper: ComputedRef<ProjectionHelper>;
@@ -355,7 +355,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       return null;
     }
 
-    return { lat, lon: ProjectionHelper.normalizeLongitude(lon) };
+    return { lat, lon: normalizeLongitude(lon) };
   }
 
   function getHoveredGeoPoint(clientX: number, clientY: number) {
@@ -767,9 +767,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     const center = getGlobeView(cam);
     const nextCenter = {
       lat: roundProjectionCenter(Math.max(-90, Math.min(90, center.lat))),
-      lon: roundProjectionCenter(
-        ProjectionHelper.normalizeLongitude(center.lon)
-      ),
+      lon: roundProjectionCenter(normalizeLongitude(center.lon)),
     };
     const currentCenter = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
     if (
@@ -1067,8 +1065,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     let newLat = dragStartCenterLat - deltaY * latSensitivity;
 
     newLat = Math.round(Math.max(-90, Math.min(90, newLat)) * 100) / 100;
-    newLon =
-      Math.round(ProjectionHelper.normalizeLongitude(newLon) * 100) / 100;
+    newLon = Math.round(normalizeLongitude(newLon) * 100) / 100;
 
     projectionCenter.value = { lat: newLat, lon: newLon };
   }
@@ -1142,7 +1139,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       return;
     }
     const center = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
-    const newLon = ProjectionHelper.normalizeLongitude(center.lon - 0.3);
+    const newLon = normalizeLongitude(center.lon - 0.3);
     projectionCenter.value = { lat: center.lat, lon: newLon };
   }
 
