@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { onScopeDispose, watch, type ComputedRef, type Ref } from "vue";
 import type * as zarr from "zarrita";
 
-import { getLayerRenderOrder } from "./useGridOverlays.ts";
+import { getLayerRenderOrder } from "../layerOrder.ts";
 
 import {
   chooseRgbDimension,
@@ -39,6 +39,7 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
+import { getVariableBasename } from "@/utils/variableName.ts";
 
 /** An RGBA float image; batches passing the same image share one texture. */
 export type TRgbImage = {
@@ -297,9 +298,7 @@ export function useRgbLayer(options: TOptions) {
       return undefined;
     }
     const trueColour = isTrueColour(
-      variables.map((name) =>
-        name.slice(name.lastIndexOf("/") + 1)
-      ) as TRgbVariables
+      variables.map(getVariableBasename) as TRgbVariables
     );
     const key = JSON.stringify({
       indices: current.indices,
