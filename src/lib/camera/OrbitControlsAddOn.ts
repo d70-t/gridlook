@@ -1,5 +1,4 @@
 import {
-  MathUtils,
   Plane,
   Raycaster,
   Vector2,
@@ -17,6 +16,8 @@ import {
   holdGlobePoint,
   turnGlobeAboutScreen,
 } from "./globeCamera.ts";
+
+import { clamp } from "@/utils/math.ts";
 
 /*
  * The regular OrbitControls type defintion does not include the "private" methods
@@ -152,7 +153,7 @@ export function pinchZoom(
   camera.position
     .sub(target)
     .setLength(
-      MathUtils.clamp(
+      clamp(
         isFlat ? distance * scale : 1 + (distance - 1) * scale,
         minDistance,
         maxDistance

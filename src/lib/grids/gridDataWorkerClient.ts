@@ -1,5 +1,3 @@
-import type * as zarr from "zarrita";
-
 import {
   GridDataWorkerMessageType,
   type TGridDataWorkerRequest,
@@ -13,14 +11,16 @@ import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import {
   ZARR_FORMAT,
   type TDatasetSource,
+  type TDimensionSelection,
   type TZarrFormat,
 } from "@/lib/types/GlobeTypes.ts";
+import { toError } from "@/utils/errorHandling.ts";
 
 export type TGridDataRequest = {
   source: TDatasetSource;
   variable: string;
   format: TZarrFormat;
-  selection: (number | null | zarr.Slice)[];
+  selection: TDimensionSelection;
   onProgress?: (completed: number, total: number) => void;
 };
 
@@ -39,10 +39,6 @@ function rejectPendingRequests(error: Error) {
     pending.reject(error);
   }
   pendingRequests.clear();
-}
-
-function toError(error: unknown) {
-  return error instanceof Error ? error : new Error(String(error));
 }
 
 function handleWorkerMessage(message: unknown) {

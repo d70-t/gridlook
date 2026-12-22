@@ -11,8 +11,6 @@
 import * as d3 from "d3-geo";
 import type { Feature, FeatureCollection, Position } from "geojson";
 
-import { ProjectionHelper } from "../projection/projectionUtils.ts";
-
 import { unwrapLongitude } from "./geojson.ts";
 import {
   featureLines,
@@ -20,6 +18,10 @@ import {
   featurePolygons,
 } from "./geojsonGeometry.ts";
 import { planarFillRings } from "./geojsonPolygons.ts";
+
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 type TPickBounds = {
   // query longitudes unwrap against this before any test
@@ -102,7 +104,7 @@ function buildPickLine(
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
       continue;
     }
-    const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+    const normalizedLon = normalizeLongitude(lon);
     const previous = coordinates.length
       ? coordinates[coordinates.length - 1][0]
       : normalizedLon;
@@ -203,7 +205,7 @@ function lineIsNear(
   lon: number,
   tolerance: number
 ) {
-  const lonScale = Math.max(Math.cos((lat * Math.PI) / 180), 1e-6);
+  const lonScale = Math.max(Math.cos(degToRad(lat)), 1e-6);
   const unwrapped = unwrapLongitude(lon, line.referenceLon);
   if (!inBounds(line, unwrapped, lat, tolerance / lonScale, tolerance)) {
     return false;
@@ -217,7 +219,7 @@ function lineIsNear(
     const t =
       lengthSquared === 0
         ? 0
-        : Math.min(1, Math.max(0, -(ax * dx + ay * dy) / lengthSquared));
+        : clamp(-(ax * dx + ay * dy) / lengthSquared, 0, 1);
     if (Math.hypot(ax + t * dx, ay + t * dy) <= tolerance) {
       return true;
     }
@@ -233,8 +235,7 @@ function pointIsNear(
 ) {
   return (
     Math.abs(point.lat - lat) <= tolerance &&
-    (d3.geoDistance([point.lon, point.lat], [lon, lat]) * 180) / Math.PI <=
-      tolerance
+    radToDeg(d3.geoDistance([point.lon, point.lat], [lon, lat])) <= tolerance
   );
 }
 

@@ -10,7 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("renders the snapshot into a target with the stencil that masks a pyramid's backdrop", () => {
+it("renders with the backdrop stencil and crops to the globe on a wide canvas", () => {
   setActivePinia(createPinia());
   // A 2D canvas whose context draws nothing.
   const context = {
@@ -18,7 +18,7 @@ it("renders the snapshot into a target with the stencil that masks a pyramid's b
       data: new Uint8ClampedArray(4 * width * height),
     }),
     measureText: () => ({ width: 0 }),
-    drawImage: () => {},
+    drawImage: vi.fn(),
     fillRect: () => {},
     fillText: () => {},
     putImageData: () => {},
@@ -37,12 +37,14 @@ it("renders the snapshot into a target with the stencil that masks a pyramid's b
     render: () => {},
     readRenderTargetPixels: () => {},
   } as unknown as THREE.WebGLRenderer;
+  const camera = new THREE.PerspectiveCamera(90, 2);
+  camera.position.z = 3;
   const { makeSnapshot } = useGridSnapshot({
-    canvas: ref({ width: 4, height: 2 } as HTMLCanvasElement),
+    canvas: ref({ width: 48, height: 24 } as HTMLCanvasElement),
     getRenderer: () => renderer,
     getScene: () => new THREE.Scene(),
-    getCamera: () => new THREE.PerspectiveCamera(),
-    getBaseSurface: () => undefined,
+    getCamera: () => camera,
+    getBaseSurface: () => new THREE.Mesh(new THREE.SphereGeometry()),
     render: () => true,
   });
   makeSnapshot({
@@ -51,4 +53,8 @@ it("renders the snapshot into a target with the stencil that masks a pyramid's b
     showDatasetInfo: false,
   });
   expect(targets[0]?.stencilBuffer).toBe(true);
+  // The projected radius is 4.24 pixels, rounded outwards on each side.
+  expect(context.drawImage.mock.calls.at(-1)?.slice(1, 5)).toEqual([
+    19, 7, 10, 10,
+  ]);
 });

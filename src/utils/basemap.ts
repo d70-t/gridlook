@@ -58,19 +58,12 @@ function isBasemapCatalog(data: unknown): data is TBasemapCatalog {
   );
 }
 
-function newAbortSignal(timeoutMs: number) {
-  const abortController = new AbortController();
-  setTimeout(() => abortController.abort(), timeoutMs || 0);
-
-  return abortController.signal;
-}
-
 export async function fetchBasemapCatalog(
   url: string
 ): Promise<TBasemapCatalog | null> {
   try {
     const response = await axios.get<TBasemapCatalog>(url, {
-      signal: newAbortSignal(5000), //Aborts request after 5 seconds
+      signal: AbortSignal.timeout(5000),
     });
     const data = response.data;
     if (isBasemapCatalog(data)) {

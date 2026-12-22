@@ -5,6 +5,7 @@ import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import streamlineFragmentShader from "@/lib/shaders/glsl/streamline.frag.glsl";
 import streamlineVertexShader from "@/lib/shaders/glsl/streamline.vert.glsl";
 import { updateProjectionUniforms } from "@/lib/shaders/gridShaders.ts";
+import { geographicToUnitVector } from "@/utils/earth.ts";
 
 type TGeoPoint = {
   latitude: number;
@@ -74,19 +75,16 @@ function makeSeedRandom(pathIndex: number, attempt: number) {
   };
 }
 
+const samplePosition = new THREE.Vector3();
+
 function writePathSample(
   point: TGeoPoint,
   target: Float32Array,
   sampleIndex: number
 ) {
-  const latitude = THREE.MathUtils.degToRad(point.latitude);
-  const longitude = THREE.MathUtils.degToRad(point.longitude);
-  const cosLatitude = Math.cos(latitude);
+  geographicToUnitVector(point.latitude, point.longitude, samplePosition);
   const offset = sampleIndex * 4;
-
-  target[offset] = cosLatitude * Math.cos(longitude);
-  target[offset + 1] = cosLatitude * Math.sin(longitude);
-  target[offset + 2] = Math.sin(latitude);
+  samplePosition.toArray(target, offset);
   target[offset + 3] = 1;
 }
 
@@ -486,25 +484,10 @@ export class StreamlineParticleLayer {
     material.depthTest = false;
     material.transparent = aboveGrid;
 
-    material.uniforms.centerLon.value = this.projectionHelper.center.lon;
-
-    material.uniforms.centerLat.value = this.projectionHelper.center.lat;
-
-    const centerLatitude = THREE.MathUtils.degToRad(
-      this.projectionHelper.center.lat
-    );
-
-    const centerLongitude = THREE.MathUtils.degToRad(
-      this.projectionHelper.center.lon
-    );
-
-    const cosCenterLatitude = Math.cos(centerLatitude);
-
-    material.uniforms.projectionCenter.value.set(
-      cosCenterLatitude * Math.cos(centerLongitude),
-      cosCenterLatitude * Math.sin(centerLongitude),
-      Math.sin(centerLatitude)
-    );
+    const { lat, lon } = this.projectionHelper.center;
+    material.uniforms.centerLon.value = lon;
+    material.uniforms.centerLat.value = lat;
+    geographicToUnitVector(lat, lon, material.uniforms.projectionCenter.value);
   }
 
   dispose() {

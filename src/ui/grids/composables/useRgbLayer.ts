@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { onScopeDispose, watch, type ComputedRef, type Ref } from "vue";
 import type * as zarr from "zarrita";
 
-import { getLayerRenderOrder } from "./useGridOverlays.ts";
+import { getLayerRenderOrder } from "../layerOrder.ts";
 
 import {
   chooseRgbDimension,
@@ -31,6 +31,7 @@ import type {
   TDataSource,
   TDimInfo,
   TDimensionRange,
+  TDimensionSelection,
 } from "@/lib/types/GlobeTypes.ts";
 import {
   BUILTIN_LAYER_IDS,
@@ -38,8 +39,7 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
-
-type TIndices = (number | null | zarr.Slice)[];
+import { getVariableBasename } from "@/utils/variableName.ts";
 
 /** An RGBA float image; batches passing the same image share one texture. */
 export type TRgbImage = {
@@ -67,14 +67,14 @@ export type TRgbRequest = (
   | { dimensionIndex: number; channels: TRgbChannels; variables?: undefined }
   | { variables: TRgbVariables }
 ) & {
-  indices: TIndices;
+  indices: TDimensionSelection;
   isCurrent: () => boolean;
 };
 
 export type TRgbLoadResult = { batches: TRgbBatch[]; bounds?: TRgbBounds };
 
 type TRgbContext = {
-  indices: TIndices;
+  indices: TDimensionSelection;
   dimRanges: TDimensionRange[];
   dimInfo: TDimInfo[];
   // the variable the grid shows and the variables next to it
@@ -94,7 +94,7 @@ type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 export type TRgbChannelRead = {
   // undefined: the current variable
   variable?: string;
-  selection: TIndices;
+  selection: TDimensionSelection;
   datavar: TDataVar;
 };
 
@@ -298,9 +298,7 @@ export function useRgbLayer(options: TOptions) {
       return undefined;
     }
     const trueColour = isTrueColour(
-      variables.map((name) =>
-        name.slice(name.lastIndexOf("/") + 1)
-      ) as TRgbVariables
+      variables.map(getVariableBasename) as TRgbVariables
     );
     const key = JSON.stringify({
       indices: current.indices,

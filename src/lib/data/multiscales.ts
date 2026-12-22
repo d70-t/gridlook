@@ -4,8 +4,8 @@ import {
   isProjectedXName,
 } from "./coordinateVariables.ts";
 
-import { EARTH_RADIUS_METERS } from "@/lib/camera/cameraSettings.ts";
 import type { TDataSource } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS, METERS_PER_DEGREE } from "@/utils/earth.ts";
 
 /**
  * One level of a `multiscales` pyramid: the child group holding it and, when
@@ -23,7 +23,6 @@ export type TLevelGeometry = {
 
 // Ground size of one 256 px WebMercatorQuad tile pixel at zoom 0 (equator).
 const WEB_MERCATOR_ZOOM0_METERS_PER_PIXEL = 156543.03392804097;
-const METERS_PER_DEGREE = (Math.PI / 180) * EARTH_RADIUS_METERS;
 
 // OGC well-known tile matrix sets a `tile_matrix_set` may name instead of
 // defining inline, with the cell size of their zoom 0 (matrices are numbered

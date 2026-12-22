@@ -13,10 +13,12 @@
 import type { FeatureCollection } from "geojson";
 import * as THREE from "three";
 
-import { ProjectionHelper } from "../projection/projectionUtils.ts";
+import type { ProjectionHelper } from "../projection/projectionUtils.ts";
 
 import { type TGeometryOptions, unwrapLongitude } from "./geojson.ts";
 import { featurePolygons } from "./geojsonGeometry.ts";
+
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 // The triangles of a layer while they are collected: six numbers each (lon,
 // lat of the three corners, in the unwrapped lon/lat plane) and the feature
@@ -39,15 +41,14 @@ function prepareRing(ring: number[][]): number[][] {
   const last = ring[ring.length - 1];
   const closed =
     ring.length > 1 &&
-    ProjectionHelper.normalizeLongitude(last[0]) ===
-      ProjectionHelper.normalizeLongitude(first[0]) &&
+    normalizeLongitude(last[0]) === normalizeLongitude(first[0]) &&
     last[1] === first[1];
   const prepared: number[][] = [];
   for (const [rawLon, lat] of closed ? ring.slice(0, -1) : ring) {
     if (!Number.isFinite(rawLon) || !Number.isFinite(lat)) {
       continue;
     }
-    const lon = ProjectionHelper.normalizeLongitude(rawLon);
+    const lon = normalizeLongitude(rawLon);
     const previous = prepared.length ? prepared[prepared.length - 1][0] : lon;
     prepared.push([unwrapLongitude(lon, previous), lat]);
   }
@@ -60,14 +61,8 @@ function prepareRing(ring: number[][]): number[][] {
 function longitudeWinding(ring: number[][]): number {
   let winding = 0;
   for (let i = 0; i < ring.length; i++) {
-    let step = ring[(i + 1) % ring.length][0] - ring[i][0];
-    while (step > 180) {
-      step -= 360;
-    }
-    while (step < -180) {
-      step += 360;
-    }
-    winding += step;
+    const step = ring[(i + 1) % ring.length][0] - ring[i][0];
+    winding += unwrapLongitude(step, 0);
   }
   return winding;
 }
@@ -450,7 +445,7 @@ function fillGeometry(
   for (let triangle = 0; triangle < triangles.count; triangle++) {
     for (let i = 0; i < 3; i++) {
       corners[2 * i] = triangles.corners[6 * triangle + 2 * i + 1];
-      corners[2 * i + 1] = ProjectionHelper.normalizeLongitude(
+      corners[2 * i + 1] = normalizeLongitude(
         triangles.corners[6 * triangle + 2 * i]
       );
     }

@@ -13,6 +13,7 @@ import {
   volumeVariablesAreCompatible,
 } from "@/lib/volume/volumeVariables.ts";
 import { LAYER_OPACITY, useGlobeControlStore } from "@/store/store.ts";
+import { getVariableBasename } from "@/utils/variableName.ts";
 
 const props = defineProps<{ modelInfo?: TModelInfo }>();
 
@@ -165,7 +166,7 @@ const canAdd = computed(() => {
 });
 
 function label(name: string) {
-  const basename = name.slice(name.lastIndexOf("/") + 1);
+  const basename = getVariableBasename(name);
   const source = props.modelInfo?.vars[name];
   const description = source?.attrs?.long_name ?? source?.attrs?.standard_name;
   return description ? `${basename} - ${description}` : basename;
@@ -298,25 +299,6 @@ function label(name: string) {
 .layer-opacity-control {
   display: block;
   min-width: 11rem;
-}
-
-.layer-opacity-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.layer-opacity {
-  width: 100%;
-}
-
-.layer-opacity-value {
-  min-width: 2.5rem;
-  justify-content: center;
 }
 
 @media (max-width: 480px) {

@@ -2,6 +2,8 @@ import type { Grid } from "healpix-geo";
 
 import type { TAxisRange } from "@/lib/data/viewWindow.ts";
 import type { TViewFootprint } from "@/lib/projection/viewFootprint.ts";
+import { degToRad } from "@/utils/angles.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 /**
  * A view window of a nested HEALPix level is made of blocks: the cells below
@@ -14,11 +16,6 @@ const HEALPIX_BLOCK_DEPTH = 6;
 
 // side of one of the 12 base faces, sqrt(4π / 12) in degrees
 const FACE_SIDE_DEGREES = 58.63;
-const RADIANS = Math.PI / 180;
-
-function normalizeLon(lon: number) {
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
-}
 
 /** Order of the cells a level's view window is made of. */
 export function healpixBlockLevel(level: number) {
@@ -35,13 +32,16 @@ function nearestFirst(
   const centres = blockGrid.healpixToLonLat(
     BigUint64Array.from(blocks, (block) => BigInt(block))
   );
+  const latRad = degToRad(lat);
+  const sinLat = Math.sin(latRad);
+  const cosLat = Math.cos(latRad);
   const distance = blocks.map((_, index) => {
-    const dLon = (centres[2 * index] - lon) * RADIANS;
-    const blockLat = centres[2 * index + 1] * RADIANS;
+    const dLon = degToRad(centres[2 * index] - lon);
+    const blockLat = degToRad(centres[2 * index + 1]);
     // great-circle distance through its cosine
     return -(
-      Math.sin(blockLat) * Math.sin(lat * RADIANS) +
-      Math.cos(blockLat) * Math.cos(lat * RADIANS) * Math.cos(dLon)
+      Math.sin(blockLat) * sinLat +
+      Math.cos(blockLat) * cosLat * Math.cos(dLon)
     );
   });
   return blocks
@@ -69,10 +69,9 @@ function footprintBlocks(
   let span = Math.min(footprint.lonSpan * (1 + 2 * margin), 360);
   let west = footprint.lonStart - (span - footprint.lonSpan) / 2;
   // blocks the box holds, by area
-  const estimate =
-    (span * (Math.sin(north * RADIANS) - Math.sin(south * RADIANS))) /
-    RADIANS /
-    side ** 2;
+  const area =
+    degToRad(span) * (Math.sin(degToRad(north)) - Math.sin(degToRad(south)));
+  const estimate = area / degToRad(side) ** 2;
   let cut = estimate > maxBlocks;
   if (cut) {
     // Over the budget, sample only a square around the point below the
@@ -87,7 +86,7 @@ function footprintBlocks(
     south = Math.max(footprint.centreLat - half, -90);
     north = Math.min(footprint.centreLat + half, 90);
     span =
-      edge < 90 ? Math.min((2 * half) / Math.cos(edge * RADIANS), 360) : 360;
+      edge < 90 ? Math.min((2 * half) / Math.cos(degToRad(edge)), 360) : 360;
     west = footprint.centreLon - span / 2;
   }
   // Four samples per block side: a block is only missed where less than a
@@ -100,10 +99,10 @@ function footprintBlocks(
       rows > 1
         ? Math.min(south + ((north - south) * row) / (rows - 1), north)
         : south;
-    const columns = Math.ceil((span * Math.cos(lat * RADIANS)) / spacing) + 1;
+    const columns = Math.ceil((span * Math.cos(degToRad(lat))) / spacing) + 1;
     for (let column = 0; column < columns; column++) {
       const offset = columns > 1 ? (span * column) / (columns - 1) : span / 2;
-      coordinates.push(normalizeLon(west + offset), lat);
+      coordinates.push(normalizeLongitude(west + offset), lat);
     }
   }
   const sampled = blockGrid.lonLatToHealpix(Float64Array.from(coordinates));

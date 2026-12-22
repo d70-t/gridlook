@@ -1,6 +1,51 @@
-// Shared formatting and tooltip utilities for ColorBar and DistributionPlot.
+// Shared utilities for ColorBar and DistributionPlot.
 
 import { formatValue } from "@/utils/formatValue";
+import { clamp } from "@/utils/math.ts";
+
+export type TSelectionBounds = {
+  boundsLow?: number;
+  boundsHigh?: number;
+  dataBoundsLow?: number;
+  dataBoundsHigh?: number;
+};
+
+/** A press inside the selection can pan. The gradient uses its clipped handle positions. */
+export function selectionPointerDown(
+  clientX: number,
+  { left, width }: Pick<DOMRect, "left" | "width">,
+  { boundsLow, boundsHigh, dataBoundsLow, dataBoundsHigh }: TSelectionBounds,
+  visibleFractions?: { low: number; high: number }
+) {
+  if (
+    boundsLow === undefined ||
+    boundsHigh === undefined ||
+    dataBoundsLow === undefined ||
+    dataBoundsHigh === undefined ||
+    width <= 0 ||
+    dataBoundsHigh <= dataBoundsLow
+  ) {
+    return;
+  }
+  const range = dataBoundsHigh - dataBoundsLow;
+  const fraction = (clientX - left) / width;
+  const low = visibleFractions?.low ?? (boundsLow - dataBoundsLow) / range;
+  const high = visibleFractions?.high ?? (boundsHigh - dataBoundsLow) / range;
+  const value = dataBoundsLow + fraction * range;
+  if (fraction < low) {
+    return {
+      handle: "low" as const,
+      value: clamp(value, dataBoundsLow, boundsHigh),
+    };
+  }
+  if (fraction > high) {
+    return {
+      handle: "high" as const,
+      value: Math.min(dataBoundsHigh, Math.max(boundsLow, value)),
+    };
+  }
+  return { handle: null };
+}
 
 /** Round a value to the step implied by the data range. */
 export function roundToDataPrecision(
@@ -19,7 +64,7 @@ export function roundToDataPrecision(
   return parseFloat(value.toFixed(decimals));
 }
 
-export interface BinTooltip {
+interface TBinTooltip {
   range: string;
   frequency: string;
   beyond?: string;
@@ -30,7 +75,7 @@ export function computeBinTooltip(
   bins: number[],
   rangeLow: number,
   rangeHigh: number
-): BinTooltip {
+): TBinTooltip {
   const numBins = bins.length;
   const binSize = (rangeHigh - rangeLow) / numBins;
   const binLow = rangeLow + binIndex * binSize;
@@ -65,6 +110,33 @@ export function computeBinTooltip(
     beyond,
   };
 }
+
+export function histogramHover(
+  x: number,
+  left: number,
+  width: number,
+  top: number,
+  bins: number[],
+  low: number,
+  high: number
+) {
+  if (width <= 0 || x < left || x >= left + width || !bins.length) {
+    return null;
+  }
+  const constant = low === high;
+  const index = Math.floor((constant ? 0.5 : (x - left) / width) * bins.length);
+  if (index < 0 || index >= bins.length) {
+    return null;
+  }
+  return {
+    ...computeBinTooltip(index, bins, low, high),
+    index,
+    x: left + (constant ? 0.5 : (index + 0.5) / bins.length) * width,
+    top,
+  };
+}
+
+export type THistogramTooltip = NonNullable<ReturnType<typeof histogramHover>>;
 
 /**
  * Compute the value at a given percentile from a histogram array.

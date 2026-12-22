@@ -9,6 +9,8 @@ import type {
   TGridWorkerBatch,
 } from "./gridWorkerTypes.ts";
 
+import { toError } from "@/utils/errorHandling.ts";
+
 type TGridGeometryBuildCallbacks<TMetadata, TBatch> = {
   onMetadata: (metadata: TMetadata) => void;
   onBatch: (batch: TBatch) => void;
@@ -43,7 +45,7 @@ type TActiveBuild<
 };
 
 /** The rejection of a build that a newer build or a terminate() cancelled. */
-export class GridGeometryWorkerCancelled extends Error {
+class GridGeometryWorkerCancelled extends Error {
   constructor() {
     super("Grid geometry worker terminated.");
     this.name = "GridGeometryWorkerCancelled";
@@ -68,10 +70,6 @@ export function createGridGeometryWorkerClient<
   let activeBuild: TActiveBuild<TMetadata, TBatch, THoverIndex> | null = null;
   let nextRequestId = 0;
   let worker: Worker | null = null;
-
-  function toError(error: unknown) {
-    return error instanceof Error ? error : new Error(String(error));
-  }
 
   function terminate() {
     if (activeBuild) {

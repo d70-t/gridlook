@@ -20,7 +20,6 @@ import {
 import type { THoverGeoPoint } from "./gridHoverUtils.ts";
 import {
   altitudeToCameraDistance,
-  EARTH_RADIUS_METERS,
   type TCameraState,
   type TCameraUrlState,
   type TGridCameraState,
@@ -69,6 +68,9 @@ import {
   CONTROL_PANEL_WIDTH,
   MOBILE_BREAKPOINT,
 } from "@/ui/common/viewConstants.ts";
+import { degToRad } from "@/utils/angles.ts";
+import { EARTH_RADIUS_METERS, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 type UseGridSceneOptions = {
   projectionHelper: ComputedRef<ProjectionHelper>;
@@ -354,7 +356,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       return null;
     }
 
-    return { lat, lon: ProjectionHelper.normalizeLongitude(lon) };
+    return { lat, lon: normalizeLongitude(lon) };
   }
 
   function getHoveredGeoPoint(clientX: number, clientY: number) {
@@ -686,13 +688,10 @@ export function useGridScene(options: UseGridSceneOptions) {
 
     // Compute the tightest distance that keeps the full projection visible,
     // accounting for the camera aspect ratio.
-    const vHalfFov = THREE.MathUtils.degToRad(
-      (cam.fov ?? CAMERA_VERTICAL_FOV_DEGREES) / 2
+    const targetDistance = getCameraDistanceForVerticalSpan(
+      Math.max(bounds.height, bounds.width / cam.aspect),
+      cam.fov
     );
-    const hHalfFov = Math.atan(Math.tan(vHalfFov) * cam.aspect);
-    const zForHeight = getCameraDistanceForVerticalSpan(bounds.height, cam.fov);
-    const zForWidth = bounds.width / 2 / Math.tan(hHalfFov);
-    const targetDistance = Math.max(zForHeight, zForWidth);
 
     cam.up.set(0, 1, 0);
     cam.quaternion.identity();
@@ -768,10 +767,8 @@ export function useGridScene(options: UseGridSceneOptions) {
   function syncProjectionCenterFromCamera(cam: THREE.PerspectiveCamera) {
     const center = getGlobeView(cam);
     const nextCenter = {
-      lat: roundProjectionCenter(Math.max(-90, Math.min(90, center.lat))),
-      lon: roundProjectionCenter(
-        ProjectionHelper.normalizeLongitude(center.lon)
-      ),
+      lat: roundProjectionCenter(clamp(center.lat, -90, 90)),
+      lon: roundProjectionCenter(normalizeLongitude(center.lon)),
     };
     const currentCenter = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
     if (
@@ -988,7 +985,7 @@ export function useGridScene(options: UseGridSceneOptions) {
     }
 
     const aspect = camera.aspect;
-    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const fov = degToRad(camera.fov);
     const near = camera.near;
     const far = camera.far;
 
@@ -1068,9 +1065,8 @@ export function useGridScene(options: UseGridSceneOptions) {
     let newLon = dragStartCenterLon + deltaX * lonSensitivity;
     let newLat = dragStartCenterLat - deltaY * latSensitivity;
 
-    newLat = Math.round(Math.max(-90, Math.min(90, newLat)) * 100) / 100;
-    newLon =
-      Math.round(ProjectionHelper.normalizeLongitude(newLon) * 100) / 100;
+    newLat = Math.round(clamp(newLat, -90, 90) * 100) / 100;
+    newLon = Math.round(normalizeLongitude(newLon) * 100) / 100;
 
     projectionCenter.value = { lat: newLat, lon: newLon };
   }
@@ -1112,8 +1108,9 @@ export function useGridScene(options: UseGridSceneOptions) {
 
   /** Runs the animation callbacks; returns the seconds since the last frame. */
   function runAnimationCallbacks(timestamp: number) {
-    const deltaSeconds = Math.min(
-      Math.max((timestamp - (lastAnimationTime ?? timestamp)) / 1000, 0),
+    const deltaSeconds = clamp(
+      (timestamp - (lastAnimationTime ?? timestamp)) / 1000,
+      0,
       0.1
     );
     lastAnimationTime = timestamp;
@@ -1144,7 +1141,7 @@ export function useGridScene(options: UseGridSceneOptions) {
       return;
     }
     const center = projectionCenter.value ?? DEFAULT_PROJECTION_CENTER;
-    const newLon = ProjectionHelper.normalizeLongitude(center.lon - 0.3);
+    const newLon = normalizeLongitude(center.lon - 0.3);
     projectionCenter.value = { lat: center.lat, lon: newLon };
   }
 

@@ -10,10 +10,10 @@ import {
   type TLayerEntry,
   type useGlobeControlStore,
 } from "@/store/store.ts";
+import { METERS_PER_DEGREE } from "@/utils/earth.ts";
 
 // How close the pointer has to be to a line, or to the rim of a point.
 const PICK_TOLERANCE_PIXELS = 4;
-const METERS_PER_DEGREE = 111195;
 
 /**
  * The feature of the topmost visible GeoJSON layer under the hovered point

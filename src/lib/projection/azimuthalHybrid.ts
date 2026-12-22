@@ -10,7 +10,7 @@
  * characteristic look. Changing them will visibly alter the projection shape.
  */
 
-import { clamp } from "./projectionUtils.ts";
+import { clampFiniteOrZero } from "@/utils/math.ts";
 
 // Base interpolation weight (0 = equal-area, 1 = equidistant).
 const BLEND = 0.43;
@@ -26,14 +26,18 @@ const FAR_BLEND_START = 0.68; // fraction of PI
 const FAR_BLEND_END = 0.98;
 
 function smoothstep(edge0: number, edge1: number, x: number) {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  const t = clampFiniteOrZero((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
 function effectiveBlend(c: number): number {
   const rimWeight = smoothstep(RIM_BLEND_START, RIM_BLEND_END, c / Math.PI);
   const farWeight = smoothstep(FAR_BLEND_START, FAR_BLEND_END, c / Math.PI);
-  return clamp(BLEND + RIM_BLEND * rimWeight + FAR_BLEND * farWeight, 0, 1);
+  return clampFiniteOrZero(
+    BLEND + RIM_BLEND * rimWeight + FAR_BLEND * farWeight,
+    0,
+    1
+  );
 }
 
 /**
@@ -46,7 +50,7 @@ export function createAzimuthalHybridRaw() {
     const sinPhi = Math.sin(phi);
     const cosLambda = Math.cos(lambda);
     const sinLambda = Math.sin(lambda);
-    const cosC = clamp(cosPhi * cosLambda, -1, 1);
+    const cosC = clampFiniteOrZero(cosPhi * cosLambda, -1, 1);
     const c = Math.acos(cosC);
 
     if (c < 1e-6) {
@@ -84,7 +88,7 @@ export function createAzimuthalHybridRaw() {
     const c = (low + high) / 2;
     return [
       Math.atan2(x * Math.sin(c), rho * Math.cos(c)),
-      Math.asin(clamp((y * Math.sin(c)) / rho, -1, 1)),
+      Math.asin(clampFiniteOrZero((y * Math.sin(c)) / rho, -1, 1)),
     ];
   };
   return forward;

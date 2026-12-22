@@ -29,6 +29,8 @@ import {
   AZIMUTHAL_CLIP_ANGLE,
   type ProjectionHelper,
 } from "@/lib/projection/projectionUtils.ts";
+import { degToRad } from "@/utils/angles.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const LAND_SEA_MASK_MODES = {
   OFF: "off",
@@ -162,15 +164,13 @@ export function createEquirectangularPath(
   height: number,
   bounds: TGeoBounds = GLOBAL_TEXTURE_BOUNDS
 ): d3.GeoPath {
-  const scale = width / THREE.MathUtils.degToRad(getLongitudeSpan(bounds));
+  const scale = width / degToRad(getLongitudeSpan(bounds));
   const wrapsLongitude = hasGlobalLongitudeBounds(bounds);
   const projection = d3
     .geoEquirectangular()
     .translate([
-      wrapsLongitude
-        ? width / 2
-        : -THREE.MathUtils.degToRad(bounds.west) * scale,
-      THREE.MathUtils.degToRad(bounds.north) * scale,
+      wrapsLongitude ? width / 2 : -degToRad(bounds.west) * scale,
+      degToRad(bounds.north) * scale,
     ])
     .scale(scale)
     .clipExtent([
@@ -325,7 +325,7 @@ function toColorByte(value: number, max: number) {
   if (!Number.isFinite(value)) {
     return 0;
   }
-  return Math.max(0, Math.min(255, Math.round((value / max) * 255)));
+  return clamp(Math.round((value / max) * 255), 0, 255);
 }
 
 function putRgbRasterOnCanvas(
@@ -468,13 +468,11 @@ function createGlobeGeometry(): THREE.BufferGeometry {
   const indices: number[] = [];
 
   for (let latIdx = 0; latIdx <= latSegments; latIdx++) {
-    const latRad = THREE.MathUtils.degToRad(90 - (latIdx / latSegments) * 180);
+    const latRad = degToRad(90 - (latIdx / latSegments) * 180);
     const cosLat = Math.cos(latRad);
     const sinLat = Math.sin(latRad);
     for (let lonIdx = 0; lonIdx < lonSegments; lonIdx++) {
-      const lonRad = THREE.MathUtils.degToRad(
-        (lonIdx / lonSegments) * 360 - 180
-      );
+      const lonRad = degToRad((lonIdx / lonSegments) * 360 - 180);
       vertices.push(
         cosLat * Math.cos(lonRad),
         cosLat * Math.sin(lonRad),
@@ -560,7 +558,7 @@ function createReprojectedMaterial(
       centerLat: { value: projectionHelper.center.lat },
       projectionRadius: { value: GLOBE_LAYER_RADIUS },
       azimuthalClipRadius: {
-        value: THREE.MathUtils.degToRad(AZIMUTHAL_CLIP_ANGLE),
+        value: degToRad(AZIMUTHAL_CLIP_ANGLE),
       },
     },
     vertexShader: reprojectedImageVertexShader,

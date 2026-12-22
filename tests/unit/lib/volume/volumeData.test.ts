@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type * as zarr from "zarrita";
 
 import {
-  getProjectedXYLonLatData,
   projectedAxisCoordinatesToLonLat,
+  projectXYGridToLonLat,
 } from "@/lib/data/coordinateVariables.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
@@ -271,12 +271,7 @@ it.each([
       x: new Float32Array([-2000, 3000]),
       y: new Float32Array([-2000, 3000]),
     });
-    const geographic = await getProjectedXYLonLatData(
-      `${group}/field`,
-      {} as zarr.Array<zarr.DataType, zarr.AsyncReadable>,
-      datasource,
-      ["level", "y", "x"]
-    );
+    const geographic = projectXYGridToLonLat(grid!.x, grid!.y, grid!.crs);
     const axes = projectedAxisCoordinatesToLonLat(grid!.x, grid!.y, grid!.crs);
     expect(axes.longitudes[0]).toBe(geographic.longitudes.data[0]);
     expect(axes.latitudes[1]).toBe(geographic.latitudes.data[2]);

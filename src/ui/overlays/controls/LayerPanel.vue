@@ -19,10 +19,7 @@ import {
   getRgbVariableOptions,
   RGB_MAX_DIMENSION_LENGTH,
 } from "@/lib/data/rgbComposite.ts";
-import {
-  getVariableGroup,
-  levelAxesAreIdentical,
-} from "@/lib/data/vectorField.ts";
+import { levelAxesAreIdentical } from "@/lib/data/vectorField.ts";
 import { LAND_SEA_MASK_MODES } from "@/lib/layers/equirectLayer.ts";
 import {
   parseChoroplethBound,
@@ -53,7 +50,7 @@ import { getVolumeUnavailableReason } from "@/lib/volume/volumeVariables.ts";
 import {
   BUILTIN_LAYER_NAMES,
   COASTLINE_RESOLUTIONS,
-  GEOJSON_LAYER_STYLE_DEFAULTS,
+  getGeoJsonStyle,
   GEOJSON_POINT_SIZE,
   GRATICULE_SPACINGS,
   LAYER_KINDS,
@@ -69,6 +66,7 @@ import RgbControls from "@/ui/overlays/controls/RgbControls.vue";
 import VolumeControls from "@/ui/overlays/controls/VolumeControls.vue";
 import { BasemapTileType, fetchBasemapCatalog } from "@/utils/basemap.ts";
 import { formatValue } from "@/utils/formatValue.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 const props = defineProps<{
   modelInfo?: TModelInfo;
@@ -197,10 +195,6 @@ const rgbUnavailableReason = computed(() => {
     ? `This variable has no band-like dimension (3 to ${RGB_MAX_DIMENSION_LENGTH} entries, not time) and no three variables like it`
     : undefined;
 });
-
-function vectorVariableLabel(name: string) {
-  return name.slice(name.lastIndexOf("/") + 1);
-}
 
 function vectorComponentValue(component: "u" | "v") {
   const value = streamlineSelection.value.automatic
@@ -479,10 +473,6 @@ function loadGeoJsonUrl() {
 function closeGeoJsonUrlForm() {
   geoJsonUrl.value = "";
   geoJsonUrlFormOpen.value = false;
-}
-
-function getGeoJsonStyle(layer: TLayerEntry): TGeoJsonLayerStyle {
-  return layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
 }
 
 // What each loaded GeoJSON layer has to draw, so the panel offers only the
@@ -1355,7 +1345,7 @@ function getLayerName(layer: TLayerEntry) {
                   :key="name"
                   :value="name"
                 >
-                  {{ vectorVariableLabel(name) }}
+                  {{ getVariableBasename(name) }}
                 </option>
               </select>
             </span>
@@ -1379,7 +1369,7 @@ function getLayerName(layer: TLayerEntry) {
                   :key="name"
                   :value="name"
                 >
-                  {{ vectorVariableLabel(name) }}
+                  {{ getVariableBasename(name) }}
                 </option>
               </select>
             </span>
@@ -1680,72 +1670,13 @@ function getLayerName(layer: TLayerEntry) {
   min-width: 0;
 }
 
-.layer-opacity-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.layer-opacity {
-  width: 100%;
-}
-
-.layer-opacity-value {
-  min-width: 2.5rem;
-  justify-content: center;
-}
-
 .add-layer-select {
-  width: 100%;
-  font-size: 1rem;
-  font-family: inherit;
   --vs-min-height: 2rem;
-  --vs-padding-y: 0;
-  --vs-padding-x: 0.625em;
-  --vs-border: 1px solid var(--bulma-border, #dbdbdb);
-  --vs-border-radius: 4px;
-  --vs-background-color: var(--bulma-scheme-main, #fff);
-  --vs-text-color: var(--bulma-text, #363636);
   --vs-placeholder-color: var(--bulma-text-weak, #6b7280);
-  --vs-outline-color: rgb(66, 88, 255);
-  --vs-outline-width: 3px;
-  --vs-trailing-icon-color: var(--bulma-link);
-}
-
-:deep([data-select-trigger][aria-expanded="true"]),
-:deep([data-select-trigger]:focus-visible) {
-  box-shadow: rgba(66, 88, 255, 0.25) 0 0 0 3px;
-}
-
-:deep([data-select-value]) {
-  line-height: 1;
-  height: 100%;
 }
 
 :deep([data-select-trailing-icon][data-loading="true"] i) {
   display: none;
-}
-
-.add-layer-option {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  min-width: 0;
-}
-
-:global([data-select-popover]) {
-  --vs-border: 1px solid var(--bulma-border, #dbdbdb);
-  --vs-border-radius: 4px;
-  --vs-text-color: var(--bulma-text, #363636);
-  --vs-menu-background-color: var(--bulma-scheme-main, #fff);
-  --vs-menu-z-index: 1000;
-  --vs-option-hover-background-color: var(--bulma-scheme-main-bis, #fafafa);
-  --vs-option-focused-background-color: var(--bulma-scheme-main-ter, #f5f5f5);
-  --vs-option-selected-background-color: var(--bulma-info-soft, #eef6fc);
 }
 
 @media (max-width: 480px) {

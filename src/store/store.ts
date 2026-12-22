@@ -40,6 +40,7 @@ import {
 } from "@/utils/basemap.ts";
 import type { TCatalog } from "@/utils/catalog.ts";
 import type { THistogramSummary } from "@/utils/histogram.ts";
+import { clamp, clampFiniteOrZero } from "@/utils/math.ts";
 
 export const HOVERED_GRID_POINT_STATUS = {
   VALUE: "value",
@@ -181,6 +182,10 @@ export type TLayerEntry = {
   // not written to the URL.
   geojsonSourceUrl?: string;
 };
+
+export function getGeoJsonStyle(layer: TLayerEntry) {
+  return layer.geojsonStyle ?? GEOJSON_LAYER_STYLE_DEFAULTS;
+}
 
 export type TVolumeSelection = {
   variable: string;
@@ -438,6 +443,28 @@ export const useGlobeControlStore = defineStore("globeControl", {
     },
   },
   actions: {
+    applyProjectionParams({
+      paramProjection,
+      paramLat,
+      paramLon,
+    }: {
+      paramProjection?: string;
+      paramLat?: string;
+      paramLon?: string;
+    }) {
+      const projection = Object.values(PROJECTION_TYPES).find(
+        (mode) => mode === paramProjection
+      );
+      if (projection) {
+        this.projectionMode = projection;
+      }
+      if (paramLat || paramLon) {
+        this.projectionCenter = {
+          lat: clampFiniteOrZero(parseFloat(paramLat ?? "0"), -90, 90),
+          lon: clampFiniteOrZero(parseFloat(paramLon ?? "0"), -180, 180),
+        };
+      }
+    },
     signifyDatasetChange() {
       if (this.newDatasetSignifier % 2 === 0) {
         this.newDatasetSignifier += 2;
@@ -492,9 +519,6 @@ export const useGlobeControlStore = defineStore("globeControl", {
     },
     isNewDataset(): boolean {
       return this.newDatasetSignifier % 2 === 0;
-    },
-    isVariableChange(): boolean {
-      return this.newDatasetSignifier % 2 === 1;
     },
     toggleRotating() {
       this.isRotating = !this.isRotating;
@@ -773,7 +797,7 @@ export const useGlobeControlStore = defineStore("globeControl", {
         return;
       }
       const [entry] = this.layerStack.splice(fromIndex, 1);
-      const clamped = Math.max(0, Math.min(this.layerStack.length, toIndex));
+      const clamped = clamp(toIndex, 0, this.layerStack.length);
       this.layerStack.splice(clamped, 0, entry);
     },
     requestGridExport() {
@@ -829,7 +853,7 @@ export const useGlobeControlStore = defineStore("globeControl", {
         0,
         (this.streamlineLevelInfo?.values.length ?? 1) - 1
       );
-      const nextIndex = Math.min(maximum, Math.max(0, Math.trunc(index)));
+      const nextIndex = clamp(Math.trunc(index), 0, maximum);
       if (this.streamlineLevelIndex === nextIndex) {
         return;
       }

@@ -5,10 +5,7 @@ import { watch, type Ref } from "vue";
 import { useUrlParameterStore } from "./paramStore.ts";
 import { useGlobeControlStore } from "./store.ts";
 
-import {
-  EARTH_RADIUS_METERS,
-  getGlobeFitCameraDistance,
-} from "@/lib/camera/cameraSettings.ts";
+import { getGlobeFitCameraDistance } from "@/lib/camera/cameraSettings.ts";
 import {
   followVariable,
   hasLevels,
@@ -17,6 +14,7 @@ import {
   selectLevel,
 } from "@/lib/data/levels.ts";
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 /**
  * Pick a level at most this often while the camera moves, so a zoom swaps

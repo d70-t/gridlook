@@ -6,11 +6,11 @@ import * as zarr from "zarrita";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
-import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
 import { currentLevel } from "@/lib/data/levels.ts";
 import {
   getTriangularMesh,
@@ -43,8 +43,7 @@ import {
   updateProjectionMeshes,
 } from "@/lib/projection/projectionEdgeQuality.ts";
 import { makeInvertableGpuMeshMaterial } from "@/lib/shaders/gridShaders.ts";
-import type { TDimensionRange, TSources } from "@/lib/types/GlobeTypes.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
+import type { TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
 
@@ -52,11 +51,13 @@ const props = defineProps<{ datasources?: TSources }>();
 
 const store = useGlobeControlStore();
 const { logError } = useLog();
-const { dimSlidersValues, varnameSelector, colormap, invertColormap, varinfo } =
-  storeToRefs(store);
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const { varnameSelector, colormap, invertColormap } = storeToRefs(store);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  fetchVariableData,
+} = useGridVariable(() => props.datasources!);
 
 const BATCH_SIZE = 3000000;
 let meshes: THREE.Mesh[] = [];
@@ -69,7 +70,6 @@ const {
   toggleRotate,
   applyCameraPreset,
   fitCameraToDataset,
-  fetchDimensionDetails,
   getDataVar,
   updateColormap,
   projectionHelper,
@@ -283,56 +283,6 @@ async function fetchGrid() {
   }
 }
 
-async function getDimensionValues(
-  dimensionRanges: TDimensionRange[],
-  indices: (number | zarr.Slice | null)[]
-) {
-  return await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
-}
-
-async function buildDimensionConfig(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
-) {
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
-  return {
-    ...buildDimensionRangesAndIndices(
-      datavar,
-      dimensionNames,
-      paramDimIndices.value,
-      paramDimMinBounds.value,
-      paramDimMaxBounds.value,
-      dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-      [
-        triangularMesh
-          ? dimensionNames.indexOf(triangularMesh.spatialDimension)
-          : datavar.shape.length - 1,
-      ],
-      varinfo.value?.dimRanges
-    ),
-    dimensionNames,
-  };
-}
-
-function fetchVariableData(selection: (number | null | zarr.Slice)[]) {
-  return getGridVariableData({
-    source: ZarrDataManager.getDatasetSource(
-      props.datasources!,
-      varnameSelector.value
-    ),
-    variable: varnameSelector.value,
-    format: props.datasources!.zarr_format,
-    selection,
-  });
-}
-
 // eslint-disable-next-line max-lines-per-function
 async function fetchAndRenderData(
   datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
@@ -340,8 +290,16 @@ async function fetchAndRenderData(
   stageDisplay: boolean
 ) {
   const deferDisplay = store.isStreamlineLayerEnabled() || stageDisplay;
-  const { dimensionRanges, indices, dimensionNames } =
-    await buildDimensionConfig(datavar);
+  const dimensionNames = await getDimensionNames();
+  const { dimensionRanges, indices } = buildDimensions(
+    datavar,
+    dimensionNames,
+    [
+      triangularMesh
+        ? dimensionNames.indexOf(triangularMesh.spatialDimension)
+        : datavar.shape.length - 1,
+    ]
+  );
   store.requestedDimRanges = dimensionRanges;
   store.requestedSpatialRanges = null;
   const variableData = await fetchVariableData(indices);

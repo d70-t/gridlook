@@ -318,7 +318,6 @@ onMounted(async () => {
       const data = await fetchCatalog(store.catalogUrl);
       if (data) {
         store.catalogData = data;
-        return;
       }
     } catch {
       /* fetch failed or timed out, proceed with normal loading */

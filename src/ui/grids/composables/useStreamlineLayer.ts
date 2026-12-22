@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { onScopeDispose, watch, type ComputedRef } from "vue";
 
-import { getLayerRenderOrder } from "./useGridOverlays.ts";
+import { getLayerRenderOrder } from "../layerOrder.ts";
 
 import type {
   TStreamlineVectorField,

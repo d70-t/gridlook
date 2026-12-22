@@ -45,6 +45,7 @@ import { drawVectorTile, type TVectorDrawOptions } from "./vectorTiles.ts";
 
 import { getProjectionTypeFromMode } from "@/lib/projection/projectionShaders.ts";
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { degToRad } from "@/utils/angles.ts";
 import {
   BasemapTileSize,
   BasemapTileType,
@@ -759,7 +760,7 @@ export class BasemapLayer {
   private updateGlobeReference(mercatorX: number, mercatorY: number) {
     const uniforms = this.uniforms;
     const lon = (mercatorX * 2 - 1) * Math.PI;
-    const lat = THREE.MathUtils.degToRad(mercatorYToLat(mercatorY));
+    const lat = degToRad(mercatorYToLat(mercatorY));
     const sinLat = Math.sin(lat);
     const cosLat = Math.cos(lat);
     uniforms.referenceTrig.value.set(

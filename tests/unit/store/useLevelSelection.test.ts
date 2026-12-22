@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, watch } from "vue";
 
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 vi.stubGlobal("localStorage", { getItem: () => null });
 
 const { createPinia, setActivePinia } = await import("pinia");
-const { EARTH_RADIUS_METERS, CAMERA_VERTICAL_FOV_DEGREES } =
+const { CAMERA_VERTICAL_FOV_DEGREES } =
   await import("@/lib/camera/cameraSettings.ts");
 const { DEFAULT_PIXELS_PER_CELL } = await import("@/lib/data/levels.ts");
 const { PROJECTION_TYPES } =

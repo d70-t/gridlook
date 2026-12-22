@@ -1,24 +1,10 @@
 <script lang="ts" setup>
-import { computed } from "vue";
+import type { TCoordinateSummary } from "./types.ts";
 
-import type { TCoordinateSlice, TInfoDimension } from "./types.ts";
-
-const props = defineProps<{
-  latSlice: TCoordinateSlice | null;
-  latDimensions: TInfoDimension[];
-  latLength: number | null;
-  latMin: number | null;
-  latMax: number | null;
-  lonSlice: TCoordinateSlice | null;
-  lonDimensions: TInfoDimension[];
-  lonLength: number | null;
-  lonMin: number | null;
-  lonMax: number | null;
+defineProps<{
+  latitude: TCoordinateSummary | null;
+  longitude: TCoordinateSummary | null;
 }>();
-
-const hasLatLon = computed(
-  () => props.latSlice !== null || props.lonSlice !== null
-);
 
 function formatValue(value: unknown): string {
   if (typeof value === "number") {
@@ -32,23 +18,28 @@ function formatValue(value: unknown): string {
 </script>
 
 <template>
-  <div>
-    <section v-if="hasLatLon" class="info-section">
-      <h4 class="title is-6">Spatial Coverage</h4>
-
-      <div v-if="latSlice" class="mb-4">
+  <section class="info-section">
+    <h4 class="title is-6">Spatial Coverage</h4>
+    <p v-if="!latitude && !longitude" class="has-text-grey-light">
+      No lat/lon coordinates found for this grid type.
+    </p>
+    <template
+      v-for="(axis, label) in { Latitude: latitude, Longitude: longitude }"
+      :key="label"
+    >
+      <div v-if="axis" :class="{ 'mb-4': axis === latitude }">
         <p class="is-size-7 has-text-weight-semibold mb-2">
-          Latitude
+          {{ label }}
           <span class="has-text-grey-light has-text-weight-normal"
-            >({{ latLength?.toLocaleString() }} values)</span
+            >({{ axis.length.toLocaleString() }} values)</span
           >
         </p>
         <div class="mb-2">
-          <code> min {{ formatValue(latMin ?? 0) }} </code>
+          <code> min {{ formatValue(axis.min) }} </code>
           →
-          <code> max {{ formatValue(latMax ?? 0) }} </code>
+          <code> max {{ formatValue(axis.max) }} </code>
         </div>
-        <div v-if="latDimensions && latDimensions.length > 0" class="content">
+        <div v-if="axis.dimensions.length" class="content">
           <table class="table is-narrow is-fullwidth is-size-7">
             <thead>
               <tr>
@@ -57,7 +48,7 @@ function formatValue(value: unknown): string {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="dim in latDimensions" :key="dim.name">
+              <tr v-for="dim in axis.dimensions" :key="dim.name">
                 <td>
                   <code>{{ dim.name }}</code>
                 </td>
@@ -70,88 +61,26 @@ function formatValue(value: unknown): string {
           <summary class="has-text-grey coord-details-summary">
             Raw sample values
           </summary>
-          <p class="has-text-weight-semibold mt-2 mb-1">First 10:</p>
-          <div class="tags">
-            <span
-              v-for="(val, i) in latSlice.first10"
-              :key="'lat-f-' + i"
-              class="tag is-info is-light is-family-monospace"
-              >{{ formatValue(val) }}</span
-            >
-          </div>
-          <p class="has-text-weight-semibold mt-2 mb-1">Last 10:</p>
-          <div class="tags">
-            <span
-              v-for="(val, i) in latSlice.last10"
-              :key="'lat-l-' + i"
-              class="tag is-info is-light is-family-monospace"
-              >{{ formatValue(val) }}</span
-            >
-          </div>
-        </details>
-      </div>
-
-      <div v-if="lonSlice">
-        <p class="is-size-7 has-text-weight-semibold mb-2">
-          Longitude
-          <span class="has-text-grey-light has-text-weight-normal"
-            >({{ lonLength?.toLocaleString() }} values)</span
+          <template
+            v-for="(values, title) in {
+              'First 10': axis.first10,
+              'Last 10': axis.last10,
+            }"
+            :key="title"
           >
-        </p>
-        <div class="mb-2">
-          <code> min {{ formatValue(lonMin ?? 0) }} </code>
-          →
-          <code> max {{ formatValue(lonMax ?? 0) }} </code>
-        </div>
-        <div v-if="lonDimensions && lonDimensions.length > 0" class="content">
-          <table class="table is-narrow is-fullwidth is-size-7">
-            <thead>
-              <tr>
-                <th>Dimension</th>
-                <th>Shape</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="dim in lonDimensions" :key="dim.name">
-                <td>
-                  <code>{{ dim.name }}</code>
-                </td>
-                <td>{{ dim.size.toLocaleString() }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <details class="is-size-7">
-          <summary class="has-text-grey coord-details-summary">
-            Raw sample values
-          </summary>
-          <p class="has-text-weight-semibold mt-2 mb-1">First 10:</p>
-          <div class="tags">
-            <span
-              v-for="(val, i) in lonSlice.first10"
-              :key="'lon-f-' + i"
-              class="tag is-warning is-light is-family-monospace"
-              >{{ formatValue(val) }}</span
-            >
-          </div>
-          <p class="has-text-weight-semibold mt-2 mb-1">Last 10:</p>
-          <div class="tags">
-            <span
-              v-for="(val, i) in lonSlice.last10"
-              :key="'lon-l-' + i"
-              class="tag is-warning is-light is-family-monospace"
-              >{{ formatValue(val) }}</span
-            >
-          </div>
+            <p class="has-text-weight-semibold mt-2 mb-1">{{ title }}:</p>
+            <div class="tags">
+              <span
+                v-for="(val, i) in values"
+                :key="i"
+                class="tag is-light is-family-monospace"
+                :class="axis === latitude ? 'is-info' : 'is-warning'"
+                >{{ formatValue(val) }}</span
+              >
+            </div>
+          </template>
         </details>
       </div>
-    </section>
-
-    <div v-if="!hasLatLon" class="info-section">
-      <h4 class="title is-6">Spatial Coverage</h4>
-      <p class="has-text-grey-light">
-        No lat/lon coordinates found for this grid type.
-      </p>
-    </div>
-  </div>
+    </template>
+  </section>
 </template>

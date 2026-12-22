@@ -1,5 +1,6 @@
 import {
   axisRange,
+  containsAxisRange,
   shrink,
   type TAxis,
   type TAxisRange,
@@ -9,6 +10,8 @@ import {
   longitudeArc,
   type TViewFootprint,
 } from "@/lib/projection/viewFootprint.ts";
+import { nearestIndex } from "@/utils/array.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 /**
  * The part of a projected level that is loaded: index ranges on its `y`
@@ -200,33 +203,12 @@ export function extentsOverlap(a: TGeoExtent, b: TGeoExtent) {
   if (a.latMax < b.latMin || b.latMax < a.latMin) {
     return false;
   }
-  const turn = (degrees: number) => ((degrees % 360) + 360) % 360;
   return (
     a.lonSpan >= 360 ||
     b.lonSpan >= 360 ||
-    turn(b.lonStart - a.lonStart) <= a.lonSpan ||
-    turn(a.lonStart - b.lonStart) <= b.lonSpan
+    normalizeLongitude(b.lonStart - a.lonStart, 0) <= a.lonSpan ||
+    normalizeLongitude(a.lonStart - b.lonStart, 0) <= b.lonSpan
   );
-}
-
-/** Index of the cell whose centre is nearest `value`, on either kind of axis. */
-function nearestIndex(values: TAxis, value: number) {
-  const count = values.length;
-  const ascending = values[0] <= values[count - 1];
-  let lo = 0;
-  let hi = count - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (ascending ? values[mid] < value : values[mid] > value) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo > 0 &&
-    Math.abs(values[lo - 1] - value) < Math.abs(values[lo] - value)
-    ? lo - 1
-    : lo;
 }
 
 /**
@@ -271,14 +253,13 @@ export function projectedWindow(
   };
 }
 
-function contains(outer: TAxisRange, inner: TAxisRange) {
-  return outer.start <= inner.start && inner.end <= outer.end;
-}
-
 /** Whether `loaded` holds every cell of `needed`. */
 export function projectedWindowCovers(
   loaded: TProjectedWindow,
   needed: TProjectedWindow
 ) {
-  return contains(loaded.y, needed.y) && contains(loaded.x, needed.x);
+  return (
+    containsAxisRange(loaded.y, needed.y) &&
+    containsAxisRange(loaded.x, needed.x)
+  );
 }

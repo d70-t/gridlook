@@ -10,7 +10,6 @@ import { lookupBuiltInCRS, lookupCRS } from "./crsLookup.ts";
 import { geoZarrAxes, geoZarrXYNames, loadGeoZarrGrid } from "./geoZarr.ts";
 import { expandLonMajorCells } from "./irregularGridHelpers.ts";
 import { currentLevel } from "./levels.ts";
-import { getProjectedGrid } from "./projectedGridCache.ts";
 import { isTimeCoordinate } from "./timeHandling.ts";
 import {
   castDataVarToFloat32,
@@ -20,11 +19,10 @@ import {
 } from "./variableDecoding.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
 
-import {
-  projectCurvilinearGrid,
-  registerReusableCoordinates,
-} from "@/lib/grids/curvilinearWorkerClient.ts";
-import type { TDatasetSource, TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import { degToRad } from "@/utils/angles.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 const WGS84 = "EPSG:4326";
 
@@ -89,11 +87,11 @@ function isRotatedPoleCRS(crsWkt: string): boolean {
 }
 
 export function isProjectedXName(name: string): boolean {
-  return getVariableLocalName(name) === ProjectedCoordinateName.X;
+  return getVariableBasename(name) === ProjectedCoordinateName.X;
 }
 
 export function isProjectedYName(name: string): boolean {
-  return getVariableLocalName(name) === ProjectedCoordinateName.Y;
+  return getVariableBasename(name) === ProjectedCoordinateName.Y;
 }
 
 export function transformProjectedAxesToLonLat(
@@ -328,61 +326,6 @@ export function projectXYGridToLonLat(
   ]);
 }
 
-/**
- * A key naming the grid of `x` and `y` within the dataset: the level's
- * store and group, the axis arrays' paths, shapes and ends, and the CRS. Two
- * levels or windows with the same key project to the same lon/lat.
- */
-function projectedGridKey(
-  grid: TDatasetSource,
-  xPath: string,
-  yPath: string,
-  x: Float32Array,
-  y: Float32Array,
-  crsWkt: string | null
-) {
-  return JSON.stringify([
-    grid.store,
-    grid.dataset,
-    xPath,
-    yPath,
-    x.length,
-    y.length,
-    x[0],
-    x[x.length - 1],
-    y[0],
-    y[y.length - 1],
-    crsWkt,
-  ]);
-}
-
-// lon/lat of the cell centres of a level, projected in the curvilinear
-// worker and cached per level: switching back to a level, stepping in time
-// or changing the variable never projects again, and the hover index built
-// on the cached arrays is kept with them.
-async function projectXYGridToLonLatCached(
-  datasources: TSources,
-  grid: TDatasetSource,
-  xPath: string,
-  yPath: string,
-  x: Float32Array,
-  y: Float32Array,
-  crsWkt: string | null
-) {
-  const coordinates = await getProjectedGrid(
-    datasources.levels,
-    projectedGridKey(grid, xPath, yPath, x, y, crsWkt),
-    x.length * y.length,
-    () => projectCurvilinearGrid(x, y, crsWkt)
-  );
-  registerReusableCoordinates(
-    datasources.levels,
-    coordinates.latitudes,
-    coordinates.longitudes
-  );
-  return coordinates;
-}
-
 // Attributes of each dimension's coordinate variable.
 async function getDimensionCoordinateAttrs(
   datasources: TSources,
@@ -562,46 +505,6 @@ async function loadCoordinateAxes(
   return { x, y };
 }
 
-export async function getProjectedXYLonLatData(
-  variable: string,
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
-  datasources: TSources | undefined,
-  dimensionNames = datavar.dimensionNames ?? []
-) {
-  // The level is read before the awaits: a level switch meanwhile mutates
-  // `selectedLevel`, and the axes loaded here belong to this level.
-  const { grid } = currentLevel(datasources!);
-  const names = await findProjectedXYNames(
-    datasources!,
-    variable,
-    dimensionNames
-  );
-  if (!names) {
-    throw new Error("Projected x/y dimensions not found");
-  }
-  const { xName, yName } = names;
-  const [{ x, y }, crsWkt] = await Promise.all([
-    loadGridAxes(datasources!, variable, [yName, xName]),
-    getCRSWkt(datasources!, variable),
-  ]);
-  return gridAxesToLonLatData(
-    toLonLatChunks(
-      await projectXYGridToLonLatCached(
-        datasources!,
-        grid,
-        ZarrDataManager.resolveVariablePath(variable, xName),
-        ZarrDataManager.resolveVariablePath(variable, yName),
-        x,
-        y,
-        crsWkt
-      ),
-      [y.length, x.length]
-    ),
-    yName,
-    xName
-  );
-}
-
 // One lat/lon pair per cell of a (y, x) grid with 1-D axes.
 function gridAxesToLonLatData(
   { latitudes, longitudes }: ReturnType<typeof toLonLatChunks>,
@@ -629,16 +532,6 @@ type TLatLonNames = {
   longitudeName: string | null;
 };
 
-function getVariableGroup(variable: string) {
-  const lastSlashIndex = variable.lastIndexOf("/");
-  return lastSlashIndex === -1 ? "" : variable.slice(0, lastSlashIndex);
-}
-
-function getVariableLocalName(variable: string) {
-  const lastSlashIndex = variable.lastIndexOf("/");
-  return lastSlashIndex === -1 ? variable : variable.slice(lastSlashIndex + 1);
-}
-
 function hasUnits(maybeHasUnits: unknown): maybeHasUnits is { units: string } {
   if (typeof maybeHasUnits !== "object" || maybeHasUnits === null) {
     return false;
@@ -647,7 +540,7 @@ function hasUnits(maybeHasUnits: unknown): maybeHasUnits is { units: string } {
 }
 
 export function isLongitudeVariable(name: string, attrs: unknown) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   return (
     (hasUnits(attrs) && !!attrs.units.match(/degrees?_?(E|east)/)) ||
     variableName === "lon" ||
@@ -656,7 +549,7 @@ export function isLongitudeVariable(name: string, attrs: unknown) {
 }
 
 export function isLongitudeName(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   // FIXME: Need to check for unit later
   // having "rlon" here is a workaround to catch rotated regular grids if the have no CRS-var
   return (
@@ -679,7 +572,7 @@ export function hasTrailingLonLatDimensions(dimensions: string[]) {
 }
 
 export function isLatitudeVariable(name: string, attrs: unknown) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   return (
     (hasUnits(attrs) && !!attrs.units.match(/degrees?_?(N|north)/)) ||
     variableName === "lat" ||
@@ -688,7 +581,7 @@ export function isLatitudeVariable(name: string, attrs: unknown) {
 }
 
 export function isLatitudeName(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   // FIXME: Need to check for unit later
   // having "rlat" here is a workaround to catch rotated regular grids if the have no CRS-var
   return (
@@ -699,7 +592,7 @@ export function isLatitudeName(name: string) {
 }
 
 function lonPriority(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   if (variableName === "rlon") {
     return 0;
   }
@@ -713,7 +606,7 @@ function lonPriority(name: string) {
 }
 
 function latPriority(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   if (variableName === "rlat") {
     return 0;
   }
@@ -1007,8 +900,8 @@ function getLonLatDistance(
   lon2: number,
   lat2: number
 ) {
-  const deltaLon = ((((lon1 - lon2) % 360) + 540) % 360) - 180;
-  return Math.hypot(lat1 - lat2, deltaLon * Math.cos((lat1 * Math.PI) / 180));
+  const deltaLon = normalizeLongitude(lon1 - lon2);
+  return Math.hypot(lat1 - lat2, deltaLon * Math.cos(degToRad(lat1)));
 }
 
 // Grids without lat/lon variables whose last two dimensions are 1-D axes of
@@ -1136,11 +1029,14 @@ function toLonMajorCells(coordinates: TLatLonData, dimensions: string[]) {
 }
 
 /**
- * Lat/lon for the irregular grids: like getLatLonData, but grids with a CRS
- * and only 1-D axes get one reprojected lat/lon pair per cell. Grid detection
- * keeps using getLatLonData, which would otherwise call such grids
- * curvilinear. Also returns the time dimensions the coordinates move along
- * (see selectCoordinateTimeStep).
+ * For irregular grids with a CRS and only 1-D axes, reproject one lat/lon
+ * pair per cell. Grid detection uses getLatLonData to avoid classifying
+ * these grids as curvilinear.
+ *
+ * `dimensions` lists the variable's dimension names in storage order.
+ * `geographicDimensions` gives the indices of spatial axes in that list.
+ * `timeDimensions` names the axes along which coordinates move. These keep
+ * their sliders so selectCoordinateTimeStep can slice the coordinates.
  */
 export async function getIrregularLatLonData(
   variable: string,
@@ -1152,16 +1048,23 @@ export async function getIrregularLatLonData(
     ZarrDataManager.getDimensionNames(datasources!, variable),
   ]);
   const coordinates = toLonMajorCells(axesOrCells, dimensions);
+  const coordinateDimensions = [
+    ...(coordinates.latitudesAttrs.dimensionNames as string[]),
+    ...(coordinates.longitudesAttrs!.dimensionNames as string[]),
+  ];
   const timeDimensions = await findCoordinateTimeDimensions(
     datasources!,
     variable,
     dimensions,
-    [
-      ...(coordinates.latitudesAttrs.dimensionNames as string[]),
-      ...(coordinates.longitudesAttrs!.dimensionNames as string[]),
-    ]
+    coordinateDimensions
   );
-  return { ...coordinates, timeDimensions };
+  // Moving coordinates are sliced at the selected time, so keep its slider.
+  const geographicDimensions = dimensions.flatMap((name, index) =>
+    coordinateDimensions.includes(name) && !timeDimensions.includes(name)
+      ? [index]
+      : []
+  );
+  return { ...coordinates, dimensions, geographicDimensions, timeDimensions };
 }
 
 /**

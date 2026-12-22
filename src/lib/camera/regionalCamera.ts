@@ -1,5 +1,10 @@
 import * as THREE from "three";
 
+import { getGlobeFitCameraDistance } from "./cameraSettings.ts";
+
+import { degToRad } from "@/utils/angles.ts";
+import { geographicToUnitVector } from "@/utils/earth.ts";
+
 function* globeVertices(geometries: THREE.BufferGeometry[]) {
   // Reuse one vector: callers consume each vertex before advancing.
   const point = new THREE.Vector3();
@@ -18,13 +23,8 @@ function* globeVertices(geometries: THREE.BufferGeometry[]) {
       ) {
         continue;
       }
-      const latitude = THREE.MathUtils.degToRad(lat);
-      const longitude = THREE.MathUtils.degToRad(lon);
-      yield point.set(
-        Math.cos(latitude) * Math.cos(longitude),
-        Math.cos(latitude) * Math.sin(longitude),
-        Math.sin(latitude)
-      );
+      geographicToUnitVector(lat, lon, point);
+      yield point;
     }
   }
 }
@@ -48,7 +48,7 @@ export function getRegionalCameraPosition(
   }
   right.normalize();
   const up = new THREE.Vector3().crossVectors(center, right);
-  const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const tanVertical = Math.tan(degToRad(camera.fov / 2));
   const tanHorizontal = tanVertical * camera.aspect;
   let distance = 1;
   for (const point of globeVertices(geometries)) {
@@ -64,7 +64,6 @@ export function getRegionalCameraPosition(
       1.001 / depth // Keep the farthest vertices above the globe's horizon.
     );
   }
-  const globeDistance =
-    1.05 / Math.sin(Math.atan(Math.min(tanVertical, tanHorizontal)));
+  const globeDistance = getGlobeFitCameraDistance(camera.aspect, camera.fov);
   return distance < globeDistance ? center.multiplyScalar(distance) : null;
 }

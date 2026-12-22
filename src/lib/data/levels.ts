@@ -1,8 +1,6 @@
-import {
-  CAMERA_VERTICAL_FOV_DEGREES,
-  EARTH_RADIUS_METERS,
-} from "@/lib/camera/cameraSettings.ts";
+import { getVisibleVerticalSpan } from "@/lib/camera/cameraSettings.ts";
 import type { TSourceLevel, TSources } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 /**
  * The level every consumer of a dataset reads: `levels[selectedLevel]`, or
@@ -245,9 +243,10 @@ export type TLevelSelectionOptions = {
  * the camera: the vertical field of view spans `2 h tan(fov/2)` at height `h`.
  */
 export function groundMetersPerPixel(camera: TLevelSelectionCamera): number {
-  const halfFov =
-    ((camera.fovDegrees ?? CAMERA_VERTICAL_FOV_DEGREES) * Math.PI) / 360;
-  const viewHeight = 2 * Math.max(camera.altitudeMeters, 1) * Math.tan(halfFov);
+  const viewHeight = getVisibleVerticalSpan(
+    Math.max(camera.altitudeMeters, 1),
+    camera.fovDegrees
+  );
   return viewHeight / Math.max(camera.viewportHeightPx, 1);
 }
 

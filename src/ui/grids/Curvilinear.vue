@@ -10,6 +10,7 @@ import {
   type TGeoSampleIndex,
 } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
@@ -25,7 +26,6 @@ import {
   projectXYGridToLonLat,
 } from "@/lib/data/coordinateVariables.ts";
 import { downsampleDataTexture } from "@/lib/data/dataTexture.ts";
-import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
 import { selectCoordinateTimeStep } from "@/lib/data/irregularGridHelpers.ts";
 import {
   coarsestLevelOf,
@@ -46,7 +46,6 @@ import {
 } from "@/lib/data/variableDecoding.ts";
 import type { TVectorMagnitudeData } from "@/lib/data/vectorMagnitude.ts";
 import type { TAxisRange } from "@/lib/data/viewWindow.ts";
-import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import {
   attachCurvilinearHoverValues,
   buildCurvilinearMesh,
@@ -59,10 +58,7 @@ import {
   buildCurvilinearHoverIndex,
   terminateCurvilinearWorker,
 } from "@/lib/grids/curvilinearWorkerClient.ts";
-import {
-  getGridVariableData,
-  terminateGridDataWorker,
-} from "@/lib/grids/gridDataWorkerClient.ts";
+import { terminateGridDataWorker } from "@/lib/grids/gridDataWorkerClient.ts";
 import { createSerializedGeoSampleIndex } from "@/lib/grids/serializedGeoSampleIndex.ts";
 import {
   createTriangleWrapProjectionGeometry,
@@ -76,9 +72,8 @@ import {
   makeGpuProjectedTextureMaterial,
   updateProjectionUniforms,
 } from "@/lib/shaders/gridShaders.ts";
-import type { TDimensionRange, TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
 import { loadProjectedVolumeGrid } from "@/lib/volume/volumeData.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
 const props = defineProps<{
@@ -86,11 +81,13 @@ const props = defineProps<{
 }>();
 
 const store = useGlobeControlStore();
-const { dimSlidersValues, colormap, varnameSelector, varinfo } =
-  storeToRefs(store);
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const { colormap, varnameSelector } = storeToRefs(store);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  fetchVariableData,
+} = useGridVariable(() => props.datasources!);
 
 type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
@@ -167,7 +164,6 @@ const {
   applyCameraPreset,
   fitCameraToDataset,
   getDataVar,
-  fetchDimensionDetails,
   updateColormap,
   projectionHelper,
   isSceneInMotion,
@@ -393,7 +389,7 @@ async function loadCoordinates(
 function stepPoints(
   latLon: TLevelLatLon,
   dimensionNames: string[],
-  indices: (number | null | zarr.Slice)[]
+  indices: TDimensionSelection
 ): TGridPoints {
   const { latitudes, longitudes } = selectCoordinateTimeStep(
     latLon,
@@ -420,10 +416,7 @@ async function loadLevelCoordinates() {
   levelCoordinates = undefined;
   levelCoordinatesKey = undefined;
   const datavar = await getDataVar(variable, sources);
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    sources,
-    variable
-  );
+  const dimensionNames = await getDimensionNames(sources, variable);
   levelCoordinates = datavar
     ? await loadCoordinates(sources, variable, datavar, dimensionNames)
     : undefined;
@@ -592,10 +585,7 @@ function showData(rawData: Float32Array, grid: TCurvilinearGrid) {
   updateMeshProjectionUniforms();
 }
 
-function getStepKey(
-  dimensionNames: string[],
-  indices: (number | null | zarr.Slice)[]
-) {
+function getStepKey(dimensionNames: string[], indices: TDimensionSelection) {
   const coordinates = levelCoordinates!;
   return "latLon" in coordinates
     ? coordinates.latLon.timeDimensions
@@ -606,7 +596,7 @@ function getStepKey(
 
 async function loadGrid(
   dimensionNames: string[],
-  indices: (number | null | zarr.Slice)[],
+  indices: TDimensionSelection,
   missingValue: number,
   fillValue: number
 ): Promise<TCurvilinearGridState> {
@@ -662,7 +652,7 @@ function withinWindow(
 
 function getGrid(
   dimensionNames: string[],
-  indices: (number | null | zarr.Slice)[],
+  indices: TDimensionSelection,
   missingValue: number,
   fillValue: number
 ) {
@@ -686,51 +676,6 @@ function getGrid(
   return state;
 }
 
-async function getDimensionValues(
-  dimensionRanges: TDimensionRange[],
-  indices: (number | zarr.Slice | null)[]
-) {
-  return await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
-}
-
-async function buildDimensionConfig(datavar: TDataVar) {
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
-  return {
-    ...buildDimensionRangesAndIndices(
-      datavar,
-      dimensionNames,
-      paramDimIndices.value,
-      paramDimMinBounds.value,
-      paramDimMaxBounds.value,
-      dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-      [datavar.shape.length - 2, datavar.shape.length - 1],
-      varinfo.value?.dimRanges
-    ),
-    dimensionNames,
-  };
-}
-
-function fetchVariableData(
-  sources: TSources,
-  variable: string,
-  selection: (number | null | zarr.Slice)[]
-) {
-  return getGridVariableData({
-    source: ZarrDataManager.getDatasetSource(sources, variable),
-    variable,
-    format: sources.zarr_format,
-    selection,
-  });
-}
-
 /** The indices fetchLoadedData reads along y and x; null when whole. */
 function windowRanges(dimensionCount: number) {
   if (gridWindow === undefined) {
@@ -744,7 +689,7 @@ function windowRanges(dimensionCount: number) {
 }
 
 /** The loaded cells of the selected slice, row by row. */
-async function fetchLoadedData(indices: (number | null | zarr.Slice)[]) {
+async function fetchLoadedData(indices: TDimensionSelection) {
   if (gridWindow === null) {
     return new Float32Array();
   }
@@ -756,13 +701,7 @@ async function fetchLoadedData(indices: (number | null | zarr.Slice)[]) {
           zarr.slice(gridWindow.y.start, gridWindow.y.end),
           zarr.slice(gridWindow.x.start, gridWindow.x.end),
         ];
-  return castDataVarToFloat32(
-    await fetchVariableData(
-      props.datasources!,
-      varnameSelector.value,
-      selection
-    )
-  );
+  return castDataVarToFloat32(await fetchVariableData(selection));
 }
 
 /** The coarsest level's grid and mesh, kept while the level and variable hold. */
@@ -770,16 +709,13 @@ async function loadBackdropGrid(
   coarse: TSources,
   variable: string,
   datavar: TDataVar,
-  indices: (number | null | zarr.Slice)[]
+  indices: TDimensionSelection
 ) {
   const key = `${coarse.selectedLevel}:${variable}`;
   if (backdropGrid?.key === key) {
     return backdropGrid;
   }
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    coarse,
-    variable
-  );
+  const dimensionNames = await getDimensionNames(coarse, variable);
   const coordinates = await loadCoordinates(
     coarse,
     variable,
@@ -807,7 +743,7 @@ async function loadBackdropGrid(
 }
 
 /** Load the coarsest level at the selected slice, unless it is on screen. */
-async function loadBackdrop(indices: (number | null | zarr.Slice)[]) {
+async function loadBackdrop(indices: TDimensionSelection) {
   const sources = props.datasources!;
   const level = coarsestLevelOf(sources.levels, varnameSelector.value);
   if (
@@ -833,7 +769,7 @@ async function loadBackdrop(indices: (number | null | zarr.Slice)[]) {
   }
   const [grid, values] = await Promise.all([
     loadBackdropGrid(coarse, variable, datavar, indices),
-    fetchVariableData(coarse, variable, indices),
+    fetchVariableData(indices, coarse, variable),
   ]);
   const data = castDataVarToFloat32(values);
   const { min, max } = decodeVariableDataAndGetBounds(datavar, data);
@@ -888,7 +824,7 @@ function showBackdrop(frame: TBackdropFrame | undefined) {
 function updateStreamlines(
   grid: TCurvilinearGrid,
   dimensionNames: string[],
-  indices: (number | null | zarr.Slice)[]
+  indices: TDimensionSelection
 ) {
   if (gridWindow !== undefined) {
     return refreshStreamlines();
@@ -904,8 +840,12 @@ function updateStreamlines(
 
 // eslint-disable-next-line max-lines-per-function
 async function fetchAndRenderData(datavar: TDataVar, isCurrent: () => boolean) {
-  const { dimensionNames, dimensionRanges, indices } =
-    await buildDimensionConfig(datavar);
+  const dimensionNames = await getDimensionNames();
+  const { dimensionRanges, indices } = buildDimensions(
+    datavar,
+    dimensionNames,
+    [datavar.shape.length - 2, datavar.shape.length - 1]
+  );
   store.requestedDimRanges = dimensionRanges;
   store.requestedSpatialRanges = windowRanges(dimensionRanges.length);
 

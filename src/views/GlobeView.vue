@@ -43,7 +43,7 @@ import { getDefaultRange } from "@/lib/data/variableDecoding.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { isSupportedGeoJsonLayerFile } from "@/lib/layers/geojsonLayerFormats.ts";
 import { loadTextures } from "@/lib/layers/textureStore.ts";
-import { PROJECTION_TYPES, clamp } from "@/lib/projection/projectionUtils.ts";
+import { PROJECTION_TYPES } from "@/lib/projection/projectionUtils.ts";
 import {
   availableColormaps,
   type TColorMap,
@@ -128,23 +128,7 @@ if (urlParams.get("mode") === PresenterRole.DISPLAY) {
 
   // In display mode, Controls.vue is not rendered, so we must initialise
   // projection settings from URL params here (Controls normally does this).
-  const proj = urlParameterStore.paramProjection;
-  if (
-    proj &&
-    Object.values(PROJECTION_TYPES).includes(
-      proj as typeof store.projectionMode
-    )
-  ) {
-    store.projectionMode = proj as typeof store.projectionMode;
-  }
-  if (urlParameterStore.paramLat || urlParameterStore.paramLon) {
-    const lat = parseFloat(urlParameterStore.paramLat ?? "0");
-    const lon = parseFloat(urlParameterStore.paramLon ?? "0");
-    store.projectionCenter = {
-      lat: clamp(lat, -90, 90),
-      lon: clamp(lon, -180, 180),
-    };
-  }
+  store.applyProjectionParams(urlParameterStore);
 }
 
 const { varnameSelector, loading, colormap, invertColormap } =

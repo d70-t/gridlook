@@ -4,9 +4,12 @@ import {
   geoRobinson,
   geoCylindricalEqualArea,
 } from "d3-geo-projection";
-import { MathUtils } from "three";
 
 import { createAzimuthalHybridRaw } from "./azimuthalHybrid.ts";
+
+import { radToDeg } from "@/utils/angles.ts";
+import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 export const PROJECTION_TYPES = {
   NEARSIDE_PERSPECTIVE: "nearside_perspective",
@@ -32,18 +35,14 @@ export const MERCATOR_LAT_LIMIT = 85;
 // Clip angle for azimuthal equidistant projection (matches coastline clipping)
 export const AZIMUTHAL_CLIP_ANGLE = 173;
 
-// Clamp helper for projection center; falls back to 0 for non-finite input
-// because (lat: 0, lon: 0) is the neutral "reset" center used elsewhere.
-export function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(Number.isFinite(value) ? value : 0, min), max);
-}
-
 export function isAzimuthalProjectionType(type: TProjectionType) {
   return (
     type === PROJECTION_TYPES.AZIMUTHAL_EQUIDISTANT ||
     type === PROJECTION_TYPES.AZIMUTHAL_HYBRID
   );
 }
+
+const globePoint = { x: 0, y: 0, z: 0 };
 
 export class ProjectionHelper {
   readonly type: TProjectionType;
@@ -109,21 +108,17 @@ export class ProjectionHelper {
       default:
         d3Projection = null;
     }
-    const centerLat = Math.max(-90, Math.min(90, this.center.lat));
-    const centerLon = ProjectionHelper.normalizeLongitude(this.center.lon);
+    const centerLat = clamp(this.center.lat, -90, 90);
+    const centerLon = normalizeLongitude(this.center.lon);
 
     d3Projection?.translate([0, 0]).scale(1).rotate([-centerLon, -centerLat]);
     return d3Projection;
   }
 
-  static normalizeLongitude(lon: number): number {
-    return (((lon % 360) + 540) % 360) - 180;
-  }
-
   static cartesianToLatLon(x: number, y: number, z: number) {
     const r = Math.sqrt(x * x + y * y + z * z);
-    const lat = MathUtils.radToDeg(Math.asin(z / r));
-    const lon = MathUtils.radToDeg(Math.atan2(y, x));
+    const lat = radToDeg(Math.asin(z / r));
+    const lon = radToDeg(Math.atan2(y, x));
     return { lat, lon };
   }
 
@@ -152,7 +147,7 @@ export class ProjectionHelper {
     latLonOffset: number,
     radius = 1.0
   ): void {
-    const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+    const normalizedLon = normalizeLongitude(lon);
     latLonOut[latLonOffset] = lat;
     latLonOut[latLonOffset + 1] = normalizedLon;
     const [x, y, z] = this.project(lat, normalizedLon, radius);
@@ -166,14 +161,8 @@ export class ProjectionHelper {
     lon: number,
     radius: number
   ): [number, number, number] {
-    const latRad = MathUtils.degToRad(lat);
-    const lonRad = MathUtils.degToRad(lon);
-
-    const x = radius * Math.cos(latRad) * Math.cos(lonRad);
-    const y = radius * Math.cos(latRad) * Math.sin(lonRad);
-    const z = radius * Math.sin(latRad);
-
-    return [x, y, z];
+    const { x, y, z } = geographicToUnitVector(lat, lon, globePoint);
+    return [radius * x, radius * y, radius * z];
   }
 
   private projectMercator(
@@ -181,14 +170,8 @@ export class ProjectionHelper {
     lon: number,
     radius: number
   ): [number, number, number] {
-    const safeLat = Math.max(
-      -MERCATOR_LAT_LIMIT,
-      Math.min(MERCATOR_LAT_LIMIT, lat)
-    );
-    const projected = this.d3Projection?.([
-      ProjectionHelper.normalizeLongitude(lon),
-      safeLat,
-    ]);
+    const safeLat = clamp(lat, -MERCATOR_LAT_LIMIT, MERCATOR_LAT_LIMIT);
+    const projected = this.d3Projection?.([normalizeLongitude(lon), safeLat]);
     if (!projected) {
       return [0, 0, 0];
     }
@@ -204,10 +187,7 @@ export class ProjectionHelper {
     // CPU projection is still needed where geometry is built on the CPU
     // (e.g., flat masks and initial mesh positions). GPU projection only
     // applies when using shader materials with latLon attributes.
-    const projected = this.d3Projection?.([
-      ProjectionHelper.normalizeLongitude(lon),
-      lat,
-    ]);
+    const projected = this.d3Projection?.([normalizeLongitude(lon), lat]);
     if (!projected) {
       return [0, 0, 0];
     }

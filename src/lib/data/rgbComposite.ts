@@ -1,10 +1,11 @@
 import { isTimeCoordinate } from "@/lib/data/timeHandling.ts";
-import { getVariableGroup } from "@/lib/data/vectorField.ts";
 import type {
   TDataSource,
   TDimInfo,
   TDimensionRange,
 } from "@/lib/types/GlobeTypes.ts";
+import { clamp } from "@/utils/math.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 /* An RGB composite shows three slices of one dimension of the current
    variable (e.g. the bands B04/B03/B02 of a `band` dimension), or three
@@ -139,12 +140,8 @@ export function clampRgbChannels(
 ): TRgbChannels {
   const last = Math.max(0, length - 1);
   return channels.map((channel) =>
-    Number.isInteger(channel) ? Math.min(last, Math.max(0, channel)) : 0
+    Number.isInteger(channel) ? clamp(channel, 0, last) : 0
   ) as TRgbChannels;
-}
-
-function basename(name: string) {
-  return name.slice(name.lastIndexOf("/") + 1);
 }
 
 function sameShape(a?: number[], b?: number[]) {
@@ -174,7 +171,7 @@ export function getRgbVariableOptions(
         getVariableGroup(name) === group &&
         (shape === undefined || sameShape(vars![name].shape, shape))
     )
-    .map(basename)
+    .map(getVariableBasename)
     .sort((a, b) => a.localeCompare(b));
 }
 

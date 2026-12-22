@@ -5,9 +5,11 @@
 import type { FeatureCollection } from "geojson";
 import * as THREE from "three";
 
-import { ProjectionHelper } from "../projection/projectionUtils.ts";
+import type { ProjectionHelper } from "../projection/projectionUtils.ts";
 
 import { featurePoints } from "./geojsonGeometry.ts";
+
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 export function geojson2gpuPointGeometry(
   geojson: FeatureCollection,
@@ -23,7 +25,7 @@ export function geojson2gpuPointGeometry(
       if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
         continue;
       }
-      const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+      const normalizedLon = normalizeLongitude(lon);
       positions.push(...helper.project(lat, normalizedLon, radius));
       latLon.push(lat, normalizedLon);
       featureIndex.push(index);

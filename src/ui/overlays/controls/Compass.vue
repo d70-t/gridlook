@@ -3,13 +3,15 @@ import { storeToRefs } from "pinia";
 import { computed } from "vue";
 
 import { useGlobeControlStore } from "@/store/store.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 const store = useGlobeControlStore();
 const { bearing, northLocked } = storeToRefs(store);
 
 /** A bearing in [-180, 180], to a tenth of a degree. */
 function normalizeBearing(degrees: number) {
-  const turned = ((((degrees + 180) % 360) + 360) % 360) - 180;
+  // Bearings and longitudes both wrap modulo 360° into the same signed range.
+  const turned = normalizeLongitude(degrees);
   return Math.round(turned * 10) / 10;
 }
 

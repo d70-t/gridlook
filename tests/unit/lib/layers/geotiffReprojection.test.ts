@@ -144,6 +144,18 @@ async function buildFixtureMesh(bytes = fixture, expectedCrs = "EPSG:32612") {
   );
 }
 
+it("buildReprojectionMesh places an exact half-turn west of the raster centre", () => {
+  // The centre is at 0° and the first pixel centre is at -180°.
+  const mesh = buildReprojectionMesh(
+    { width: 4, height: 2, origin: [-225, 1], resolution: [90, -1] },
+    {
+      toLonLat: (x, y) => [x, y],
+      fromLonLat: (lon, lat) => [lon, lat],
+    }
+  );
+  expect(lonLatBounds(mesh)).toMatchObject({ minLon: -180, maxLon: 90 });
+});
+
 describe("buildReprojectionMesh", () => {
   it("drapes a UTM fixture over lon/lat with in-range UVs", async () => {
     const mesh = await buildFixtureMesh();

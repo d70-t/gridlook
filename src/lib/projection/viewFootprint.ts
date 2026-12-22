@@ -1,7 +1,11 @@
 import { Vector3, type Camera } from "three";
 
 import { screenToGeo, type TViewport } from "./distanceScale.ts";
-import type { ProjectionHelper } from "./projectionUtils.ts";
+import { ProjectionHelper } from "./projectionUtils.ts";
+
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { smallestEnclosingArc } from "@/utils/array.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 /** Lat/lon box (degrees) holding the part of the surface the camera sees. */
 export type TViewFootprint = {
@@ -20,19 +24,11 @@ type TScreenPoint = { x: number; y: number };
 
 const SAMPLES_PER_AXIS = 9;
 const EDGE_BISECTIONS = 12;
-const DEGREES = 180 / Math.PI;
-
-function normalizeLon(lon: number) {
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
-}
 
 /** The cap of the unit globe a camera sees when the horizon is in view. */
-function globeCap(camera: Camera): TViewFootprint {
-  const { x, y, z } = camera.position;
-  const distance = camera.position.length();
-  const lat = Math.asin(z / distance) * DEGREES;
-  const lon = Math.atan2(y, x) * DEGREES;
-  const radius = Math.acos(Math.min(1, 1 / distance)) * DEGREES;
+function globeCap(lat: number, lon: number, distance: number): TViewFootprint {
+  const radiusRad = Math.acos(Math.min(1, 1 / distance));
+  const radius = radToDeg(radiusRad);
   const centre = { centreLat: lat, centreLon: lon };
   if (lat + radius >= 90 || lat - radius <= -90) {
     return {
@@ -43,12 +39,13 @@ function globeCap(camera: Camera): TViewFootprint {
       ...centre,
     };
   }
-  const halfSpan =
-    Math.asin(Math.sin(radius / DEGREES) / Math.cos(lat / DEGREES)) * DEGREES;
+  const halfSpan = radToDeg(
+    Math.asin(Math.sin(radiusRad) / Math.cos(degToRad(lat)))
+  );
   return {
     latMin: lat - radius,
     latMax: lat + radius,
-    lonStart: normalizeLon(lon - halfSpan),
+    lonStart: normalizeLongitude(lon - halfSpan),
     lonSpan: 2 * halfSpan,
     ...centre,
   };
@@ -56,16 +53,9 @@ function globeCap(camera: Camera): TViewFootprint {
 
 /** The shortest arc holding every longitude, as its western edge and extent. */
 export function longitudeArc(lons: number[]) {
-  const sorted = lons.map(normalizeLon).sort((a, b) => a - b);
-  let gap = sorted[0] + 360 - sorted[sorted.length - 1];
-  let start = sorted[0];
-  for (let index = 1; index < sorted.length; index++) {
-    if (sorted[index] - sorted[index - 1] > gap) {
-      gap = sorted[index] - sorted[index - 1];
-      start = sorted[index];
-    }
-  }
-  return { lonStart: start, lonSpan: 360 - gap };
+  const normalized = lons.map((lon) => normalizeLongitude(lon));
+  const { start, span } = smallestEnclosingArc(normalized, 360);
+  return { lonStart: start, lonSpan: span };
 }
 
 function boundingBox(lons: number[], lats: number[], onGlobe: boolean) {
@@ -115,6 +105,8 @@ export function viewFootprint(
     };
   };
   if (!helper.isFlat) {
+    const { x, y, z } = camera.position;
+    const { lat, lon } = ProjectionHelper.cartesianToLatLon(x, y, z);
     const lons: number[] = [];
     const lats: number[] = [];
     for (let i = 0; i < SAMPLES_PER_AXIS; i++) {
@@ -124,17 +116,16 @@ export function viewFootprint(
           y: rect.top + (rect.height * j) / (SAMPLES_PER_AXIS - 1),
         });
         if (!geo) {
-          return globeCap(camera);
+          return globeCap(lat, lon, camera.position.length());
         }
         lons.push(geo[0]);
         lats.push(geo[1]);
       }
     }
-    const { x, y, z } = camera.position;
     return {
       ...boundingBox(lons, lats, true),
-      centreLat: Math.asin(z / camera.position.length()) * DEGREES,
-      centreLon: Math.atan2(y, x) * DEGREES,
+      centreLat: lat,
+      centreLon: lon,
     };
   }
 
@@ -215,6 +206,8 @@ export function viewFootprint(
   return {
     ...box,
     centreLat: below ? below[1] : (box.latMin + box.latMax) / 2,
-    centreLon: below ? below[0] : normalizeLon(box.lonStart + box.lonSpan / 2),
+    centreLon: below
+      ? below[0]
+      : normalizeLongitude(box.lonStart + box.lonSpan / 2),
   };
 }

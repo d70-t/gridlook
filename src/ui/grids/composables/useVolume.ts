@@ -6,12 +6,13 @@ import {
   type ComputedRef,
   type Ref,
 } from "vue";
-import type * as zarr from "zarrita";
+
+import { getLayerRenderOrder } from "../layerOrder.ts";
 
 import { variableOnLevel } from "@/lib/data/levels.ts";
 import { getMax3DTextureSize, VolumeLayer } from "@/lib/layers/volumeLayer.ts";
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
-import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
 import {
   inspectVolumeSources,
   loadVolumeData,
@@ -36,10 +37,11 @@ import {
   useGlobeControlStore,
 } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
+import { clamp } from "@/utils/math.ts";
 
 export type TVolumeContext = {
   dimensionNames: string[];
-  indices: (number | null | zarr.Slice)[];
+  indices: TDimensionSelection;
   grid: TVolumeGrid;
 };
 
@@ -55,17 +57,6 @@ type TOptions = {
   onProjectionChange: (callback: () => void) => void;
   onMotionStateChange: (callback: () => void) => void;
 };
-
-function renderOrder(store: ReturnType<typeof useGlobeControlStore>) {
-  const gridIndex = store.layerStack.findIndex(
-    (entry) => entry.id === BUILTIN_LAYER_IDS.GRID
-  );
-  const volumeIndex = store.layerStack.findIndex(
-    (entry) => entry.id === BUILTIN_LAYER_IDS.VOLUME
-  );
-  const delta = gridIndex - volumeIndex;
-  return delta > 0 ? 10 + delta : Math.max(delta, -9);
-}
 
 function normalizeCellCoordinates(
   coordinates: Float64Array | undefined,
@@ -108,7 +99,7 @@ export function useVolume(options: TOptions) {
     if (revision !== requestRevision || disposed) {
       return;
     }
-    const rounded = Math.max(0, Math.min(100, Math.round(progress)));
+    const rounded = clamp(Math.round(progress), 0, 100);
     store.volumeProgress = Math.max(store.volumeProgress ?? 0, rounded);
   }
 
@@ -128,7 +119,9 @@ export function useVolume(options: TOptions) {
       (candidate) => candidate.id === BUILTIN_LAYER_IDS.VOLUME
     );
     layer.setOpacity(entry?.opacity ?? LAYER_OPACITY.MAX);
-    layer.setRenderOrder(renderOrder(store));
+    layer.setRenderOrder(
+      getLayerRenderOrder(store.layerStack, BUILTIN_LAYER_IDS.VOLUME)
+    );
     layer.setProjection(options.projectionHelper.value);
     layer.object.visible = Boolean(hasData && entry?.visible);
     options.redraw();

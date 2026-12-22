@@ -4,6 +4,7 @@ import { computed } from "vue";
 
 import type { TModelInfo } from "@/lib/types/GlobeTypes.js";
 import { useGlobeControlStore } from "@/store/store.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 const model = defineModel<string>({ required: true });
 
@@ -38,20 +39,8 @@ const groups = computed(() => {
     if (props.modelInfo.vars[varname].hidden) {
       continue;
     }
-    if (varname.lastIndexOf("/") > 0) {
-      const group = varname.substring(0, varname.lastIndexOf("/"));
-      const basename = varname.substring(varname.lastIndexOf("/") + 1);
-      if (!groups[group]) {
-        groups[group] = [];
-      }
-      groups[group].push(basename);
-    } else {
-      if (!groups["/"]) {
-        groups["/"] = [];
-      }
-      const basename = varname.substring(varname.lastIndexOf("/") + 1);
-      groups["/"].push(basename);
-    }
+    const group = getVariableGroup(varname) || "/";
+    (groups[group] ??= []).push(getVariableBasename(varname));
   }
   return groups;
 });
@@ -61,11 +50,7 @@ const hasMultipleGroups = computed(() => groupNames.value.length > 1);
 
 const selectedGroup = computed({
   get: () => {
-    const group =
-      model.value.lastIndexOf("/") > 0
-        ? model.value.substring(0, model.value.lastIndexOf("/"))
-        : "/";
-
+    const group = getVariableGroup(model.value) || "/";
     return groups.value[group] ? group : (groupNames.value[0] ?? "/");
   },
   set: (newGroup: string) => {
@@ -76,9 +61,7 @@ const selectedGroup = computed({
   },
 });
 
-const selectedBasename = computed(() => {
-  return model.value.substring(model.value.lastIndexOf("/") + 1);
-});
+const selectedBasename = computed(() => getVariableBasename(model.value));
 
 const groupVariables = computed(() => {
   return groups.value[selectedGroup.value] ?? [];
