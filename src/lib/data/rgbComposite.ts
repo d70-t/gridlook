@@ -5,7 +5,7 @@ import type {
   TDimensionRange,
 } from "@/lib/types/GlobeTypes.ts";
 import { clamp } from "@/utils/math.ts";
-import { getVariableGroup } from "@/utils/variableGroup.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 /* An RGB composite shows three slices of one dimension of the current
    variable (e.g. the bands B04/B03/B02 of a `band` dimension), or three
@@ -144,10 +144,6 @@ export function clampRgbChannels(
   ) as TRgbChannels;
 }
 
-function basename(name: string) {
-  return name.slice(name.lastIndexOf("/") + 1);
-}
-
 function sameShape(a?: number[], b?: number[]) {
   return (
     a !== undefined &&
@@ -175,7 +171,7 @@ export function getRgbVariableOptions(
         getVariableGroup(name) === group &&
         (shape === undefined || sameShape(vars![name].shape, shape))
     )
-    .map(basename)
+    .map(getVariableBasename)
     .sort((a, b) => a.localeCompare(b));
 }
 

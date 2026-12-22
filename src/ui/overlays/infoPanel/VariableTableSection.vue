@@ -12,6 +12,7 @@ import type { TVariableSearchResult } from "./variableSearch";
 import VariableTableRow from "./VariableTableRow.vue";
 
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 type TVariableTableDisplayRow = TVariableTableRow & {
   displayName: string;
@@ -95,18 +96,8 @@ const groupNameCollator = new Intl.Collator(undefined, {
 const openGroups = ref<Set<string>>(new Set());
 const closedGroups = ref<Set<string>>(new Set());
 
-function getVariableGroup(varName: string) {
-  const groupSeparatorIndex = varName.lastIndexOf("/");
-  return groupSeparatorIndex > 0
-    ? varName.substring(0, groupSeparatorIndex)
-    : ROOT_GROUP_NAME;
-}
-
-function getVariableDisplayName(varName: string) {
-  const groupSeparatorIndex = varName.lastIndexOf("/");
-  return groupSeparatorIndex > 0
-    ? varName.substring(groupSeparatorIndex + 1)
-    : varName;
+function getDisplayGroup(name: string) {
+  return getVariableGroup(name) || ROOT_GROUP_NAME;
 }
 
 const isSearching = computed(() => props.searchResult !== null);
@@ -116,13 +107,14 @@ function groupRows(rows: TVariableTableRow[]): TGroupedVariableRows[] {
   const groups: Record<string, TVariableTableDisplayRow[]> = {};
 
   for (const row of rows) {
-    const group = getVariableGroup(row.name);
+    const path = getVariableGroup(row.name);
+    const group = path || ROOT_GROUP_NAME;
     if (!groups[group]) {
       groups[group] = [];
     }
     groups[group].push({
       ...row,
-      displayName: getVariableDisplayName(row.name),
+      displayName: path ? getVariableBasename(row.name) : row.name,
     });
   }
 
@@ -301,7 +293,7 @@ async function goToDimensionCoordinate(rowName: string, dim: string) {
   if (!target) {
     return;
   }
-  const group = getVariableGroup(target);
+  const group = getDisplayGroup(target);
   openGroups.value = new Set(openGroups.value).add(group);
   const nextClosedGroups = new Set(closedGroups.value);
   nextClosedGroups.delete(group);
@@ -324,7 +316,7 @@ function isVariableInGroup(
   varName: string | null | undefined,
   groupName: string
 ) {
-  return varName ? getVariableGroup(varName) === groupName : false;
+  return varName ? getDisplayGroup(varName) === groupName : false;
 }
 
 function isGroupOpen(groupName: string) {

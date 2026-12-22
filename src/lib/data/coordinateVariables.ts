@@ -22,7 +22,7 @@ import { ZarrDataManager } from "./ZarrDataManager.ts";
 import type { TSources } from "@/lib/types/GlobeTypes.ts";
 import { degToRad } from "@/utils/angles.ts";
 import { normalizeLongitude } from "@/utils/earth.ts";
-import { getVariableGroup } from "@/utils/variableGroup.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 const WGS84 = "EPSG:4326";
 
@@ -87,11 +87,11 @@ function isRotatedPoleCRS(crsWkt: string): boolean {
 }
 
 export function isProjectedXName(name: string): boolean {
-  return getVariableLocalName(name) === ProjectedCoordinateName.X;
+  return getVariableBasename(name) === ProjectedCoordinateName.X;
 }
 
 export function isProjectedYName(name: string): boolean {
-  return getVariableLocalName(name) === ProjectedCoordinateName.Y;
+  return getVariableBasename(name) === ProjectedCoordinateName.Y;
 }
 
 export function transformProjectedAxesToLonLat(
@@ -532,11 +532,6 @@ type TLatLonNames = {
   longitudeName: string | null;
 };
 
-function getVariableLocalName(variable: string) {
-  const lastSlashIndex = variable.lastIndexOf("/");
-  return lastSlashIndex === -1 ? variable : variable.slice(lastSlashIndex + 1);
-}
-
 function hasUnits(maybeHasUnits: unknown): maybeHasUnits is { units: string } {
   if (typeof maybeHasUnits !== "object" || maybeHasUnits === null) {
     return false;
@@ -545,7 +540,7 @@ function hasUnits(maybeHasUnits: unknown): maybeHasUnits is { units: string } {
 }
 
 export function isLongitudeVariable(name: string, attrs: unknown) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   return (
     (hasUnits(attrs) && !!attrs.units.match(/degrees?_?(E|east)/)) ||
     variableName === "lon" ||
@@ -554,7 +549,7 @@ export function isLongitudeVariable(name: string, attrs: unknown) {
 }
 
 export function isLongitudeName(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   // FIXME: Need to check for unit later
   // having "rlon" here is a workaround to catch rotated regular grids if the have no CRS-var
   return (
@@ -577,7 +572,7 @@ export function hasTrailingLonLatDimensions(dimensions: string[]) {
 }
 
 export function isLatitudeVariable(name: string, attrs: unknown) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   return (
     (hasUnits(attrs) && !!attrs.units.match(/degrees?_?(N|north)/)) ||
     variableName === "lat" ||
@@ -586,7 +581,7 @@ export function isLatitudeVariable(name: string, attrs: unknown) {
 }
 
 export function isLatitudeName(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   // FIXME: Need to check for unit later
   // having "rlat" here is a workaround to catch rotated regular grids if the have no CRS-var
   return (
@@ -597,7 +592,7 @@ export function isLatitudeName(name: string) {
 }
 
 function lonPriority(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   if (variableName === "rlon") {
     return 0;
   }
@@ -611,7 +606,7 @@ function lonPriority(name: string) {
 }
 
 function latPriority(name: string) {
-  const variableName = getVariableLocalName(name);
+  const variableName = getVariableBasename(name);
   if (variableName === "rlat") {
     return 0;
   }

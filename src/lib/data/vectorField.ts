@@ -10,7 +10,7 @@ import {
   type TUnitVector,
 } from "@/utils/earth.ts";
 import { clamp } from "@/utils/math.ts";
-import { getVariableGroup } from "@/utils/variableGroup.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
 
 export type TVectorVariablePair = {
   u: string;
@@ -93,11 +93,9 @@ const NATIVE_INTERPOLATION_SAMPLE_COUNT = 4;
 const FIELD_BUILD_TIME_SLICE_MS = 8;
 
 function splitVariableName(name: string) {
-  const slashIndex = name.lastIndexOf("/");
-
   return {
     group: getVariableGroup(name),
-    basename: name.slice(slashIndex + 1).toLowerCase(),
+    basename: getVariableBasename(name).toLowerCase(),
   };
 }
 
