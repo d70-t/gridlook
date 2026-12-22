@@ -2,24 +2,17 @@
 import { storeToRefs } from "pinia";
 import * as THREE from "three";
 import { computed, onBeforeMount, onBeforeUnmount, ref } from "vue";
-import * as zarr from "zarrita";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
-import { useGridVariable } from "./composables/useGridVariable.ts";
+import {
+  useIrregularGridData,
+  type TIrregularFrame,
+} from "./composables/useIrregularGridData.ts";
 import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
-import { getIrregularLatLonData } from "@/lib/data/coordinateVariables.ts";
-import {
-  reconcileCoordinates,
-  selectCoordinateTimeStep,
-} from "@/lib/data/irregularGridHelpers.ts";
-import {
-  castDataVarToFloat32,
-  decodeVariableDataAndGetBounds,
-} from "@/lib/data/variableDecoding.ts";
 import type { TVectorMagnitudeData } from "@/lib/data/vectorMagnitude.ts";
 import { terminateGridDataWorker } from "@/lib/grids/gridDataWorkerClient.ts";
 import type { TGridPointBatch } from "@/lib/grids/gridWorkerTypes.ts";
@@ -42,24 +35,10 @@ const props = defineProps<{
 
 const store = useGlobeControlStore();
 const { colormap, varnameSelector, invertColormap } = storeToRefs(store);
-const {
-  getDimensionNames,
-  buildDimensions,
-  getDimensionValues,
-  fetchVariableData,
-} = useGridVariable(() => props.datasources!);
 
 const estimatedSpacing = ref(0);
 const BATCH_SIZE = 500000;
 let points: THREE.Points[] = [];
-let magnitudeCoordinates:
-  | {
-      latitudes: Float32Array;
-      longitudes: Float32Array;
-      latitudeShape: number[];
-      longitudeShape: number[];
-    }
-  | undefined;
 
 const {
   getScene,
@@ -125,7 +104,7 @@ const streamlines = useIrregularStreamlines({
 });
 
 async function showMagnitude(scalar: TVectorMagnitudeData) {
-  const coordinates = magnitudeCoordinates;
+  const coordinates = getMagnitudeCoordinates();
   if (!coordinates) {
     return;
   }
@@ -155,6 +134,13 @@ async function showMagnitude(scalar: TVectorMagnitudeData) {
     };
   });
 }
+
+const { fetchAndRenderData, getMagnitudeCoordinates } = useIrregularGridData({
+  getSources: () => props.datasources!,
+  scalarCache,
+  streamlines,
+  prepareScalar,
+});
 
 const { datasourceUpdate } = useGridDataLoader({
   getDatasources: () => props.datasources,
@@ -231,84 +217,15 @@ function updateLOD() {
   }
 }
 
-function getGeographicDimensionIndices(
-  dimensions: string[],
-  latitudesAttrs: zarr.Attributes,
-  longitudesAttrs: zarr.Attributes
-) {
-  const geographicDimensions: number[] = [];
-  for (let index = 0; index < dimensions.length; index++) {
-    const latitudeDimensions = latitudesAttrs.dimensionNames as string[];
-    const longitudeDimensions = longitudesAttrs.dimensionNames as string[];
-    if (
-      latitudeDimensions.includes(dimensions[index]) ||
-      longitudeDimensions.includes(dimensions[index])
-    ) {
-      geographicDimensions.push(index);
-    }
-  }
-  return geographicDimensions;
-}
-
-async function buildDimensionConfig(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
-) {
-  const coordinates = await getIrregularLatLonData(
-    varnameSelector.value,
-    datavar,
-    props.datasources
-  );
-  const dimensions = await getDimensionNames();
-  // Coordinates moving over time get a slider and are sliced at its step.
-  const geographicDimensions = getGeographicDimensionIndices(
-    dimensions,
-    coordinates.latitudesAttrs,
-    coordinates.longitudesAttrs!
-  ).filter((index) => !coordinates.timeDimensions.includes(dimensions[index]));
-  const config = buildDimensions(datavar, dimensions, geographicDimensions);
-  return {
-    ...selectCoordinateTimeStep(coordinates, dimensions, config.indices),
-    dimensions,
-    geographicDimensions,
-    ...config,
-  };
-}
-
-/* eslint-disable-next-line max-lines-per-function */
-async function fetchAndRenderData(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
-  isCurrent: () => boolean,
-  stageDisplay: boolean
-) {
-  const deferDisplay = store.isStreamlineLayerEnabled() || stageDisplay;
-  const {
-    latitudes,
-    longitudes,
-    dimensionRanges,
-    indices,
-    dimensions,
-    geographicDimensions,
-  } = await buildDimensionConfig(datavar);
-  store.requestedDimRanges = dimensionRanges;
-  store.requestedSpatialRanges = null;
-  const rawData = castDataVarToFloat32(await fetchVariableData(indices));
-  if (!isCurrent()) {
-    return;
-  }
-  const { min, max, fillValue, missingValue } = decodeVariableDataAndGetBounds(
-    datavar,
-    rawData
-  );
+async function prepareScalar(frame: TIrregularFrame) {
+  const { deferDisplay, isCurrent, fillValue, missingValue } = frame;
   const helper = projectionHelper.value;
   const batches: TGridPointBatch[] = [];
   let spacing = estimatedSpacing.value;
   const result = await buildIrregularGrid(
     {
-      latitudes: latitudes.data as Float32Array,
-      longitudes: longitudes.data as Float32Array,
-      latitudeShape: [...latitudes.shape],
-      longitudeShape: [...longitudes.shape],
-      data: rawData,
+      ...frame.coordinates,
+      data: frame.data,
       batchSize: BATCH_SIZE,
       projectionType: helper.type,
       projectionCenter: { lat: helper.center.lat, lon: helper.center.lon },
@@ -329,30 +246,9 @@ async function fetchAndRenderData(
       },
     }
   );
-  magnitudeCoordinates = {
-    latitudes: latitudes.data as Float32Array,
-    longitudes: longitudes.data as Float32Array,
-    latitudeShape: [...latitudes.shape],
-    longitudeShape: [...longitudes.shape],
-  };
   const hoverIndex = createSerializedGeoSampleIndex(result.hoverIndexData);
 
-  if (!isCurrent()) {
-    return;
-  }
-  const dimInfo = await getDimensionValues(dimensionRanges, indices);
-  const scalarInfo = {
-    attrs: datavar.attrs,
-    dimInfo,
-    bounds: { low: min, high: max },
-    dimRanges: dimensionRanges,
-  };
-  const coordinates = reconcileCoordinates(
-    latitudes,
-    longitudes,
-    rawData.length
-  );
-  const renderScalar = () => {
+  return () => {
     cleanupPoints(batches.length);
     batches.forEach(updateBatch);
     estimatedSpacing.value = spacing;
@@ -361,29 +257,6 @@ async function fetchAndRenderData(
     updateLOD();
     setHoverLookupFromIndex(hoverIndex, fillValue, missingValue);
   };
-  if (!isCurrent()) {
-    return;
-  }
-  scalarCache.captureScalar({
-    render: renderScalar,
-    info: scalarInfo,
-    indices: indices as number[],
-    data: rawData,
-    missingValue,
-    fillValue,
-    isCurrent,
-  });
-  await streamlines.setContext({
-    ...coordinates,
-    dimensionNames: dimensions,
-    indices,
-    spatialDimensionNames: geographicDimensions.map(
-      (index) => dimensions[index]
-    ),
-  });
-  if (isCurrent() && !store.streamlineMagnitudeDisplayed) {
-    await scalarCache.restoreScalar();
-  }
 }
 
 onBeforeMount(async () => {

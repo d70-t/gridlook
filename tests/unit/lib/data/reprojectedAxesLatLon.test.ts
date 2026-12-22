@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type * as zarr from "zarrita";
 
 import { getIrregularLatLonData } from "@/lib/data/coordinateVariables.ts";
+import { selectCoordinateTimeStep } from "@/lib/data/irregularGridHelpers.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
 
@@ -42,6 +43,7 @@ type TMockArray = {
   attrs: Record<string, unknown>;
   dimensionNames?: string[];
   shape: number[];
+  stride?: number[];
   values: number[];
 };
 
@@ -99,7 +101,11 @@ const ARRAYS: Record<string, TMockArray> = {
   },
 };
 
-function mockDataset(dimensions: string[], pole = COLPEX_POLE) {
+function mockDataset(
+  dimensions: string[],
+  pole = COLPEX_POLE,
+  arrays = ARRAYS
+) {
   vi.mocked(ZarrDataManager.getDimensionNames).mockResolvedValue(dimensions);
   vi.mocked(ZarrDataManager.getCRSInfo).mockResolvedValue({
     attrs: {
@@ -110,18 +116,18 @@ function mockDataset(dimensions: string[], pole = COLPEX_POLE) {
   } as unknown as Awaited<ReturnType<typeof ZarrDataManager.getCRSInfo>>);
   vi.mocked(ZarrDataManager.getVariableInfo).mockImplementation(
     async (_source, name) => {
-      if (!(name in ARRAYS)) {
+      if (!(name in arrays)) {
         throw new Error(`No variable ${name}`);
       }
-      return ARRAYS[name] as unknown as Awaited<
+      return arrays[name] as unknown as Awaited<
         ReturnType<typeof ZarrDataManager.getVariableInfo>
       >;
     }
   );
   vi.mocked(ZarrDataManager.getVariableDataFromArray).mockImplementation(
     async (array) => {
-      const { values, shape } = array as unknown as TMockArray;
-      return { data: new Float32Array(values), shape, stride: [1] } as Awaited<
+      const { values, shape, stride = [1] } = array as unknown as TMockArray;
+      return { data: new Float32Array(values), shape, stride } as Awaited<
         ReturnType<typeof ZarrDataManager.getVariableDataFromArray>
       >;
     }
@@ -157,6 +163,7 @@ it("reprojects rotated-pole axes to one lat/lon pair per cell", async () => {
     "grid_longitude",
   ]);
   expect(result.timeDimensions).toEqual([]);
+  expect(result.geographicDimensions).toEqual([2, 3]);
   // Reference: proj4 ob_tran with the file's pole (Welsh border/Shropshire).
   const expected = [
     [-3.831, 51.965],
@@ -215,6 +222,7 @@ it("keeps lat/lon sharing one dimension as one pair per cell", async () => {
 
   const result = await getIrregularLatLonData("thetao", datavar, SOURCES);
 
+  expect(result.geographicDimensions).toEqual([2]);
   expect(result.latitudes.shape).toEqual([3]);
   expect(result.longitudes!.shape).toEqual([3]);
   expect(Array.from(result.latitudes.data as Float32Array)).toEqual([
@@ -223,4 +231,29 @@ it("keeps lat/lon sharing one dimension as one pair per cell", async () => {
   expect(Array.from(result.longitudes!.data as Float32Array)).toEqual([
     73, 20, -30,
   ]);
+});
+
+it("keeps the time slider for coordinates that move along the cell axis", async () => {
+  const dimensions = ["time", "i"];
+  mockDataset(dimensions, COLPEX_POLE, {
+    ...ARRAYS,
+    latitude: {
+      attrs: { [AttributeName.STANDARD_NAME]: "latitude" },
+      dimensionNames: ["time", "i"],
+      shape: [2, 3],
+      stride: [3, 1],
+      values: [0, 1, 2, 3, 4, 5],
+    },
+  });
+  const datavar = {
+    attrs: { coordinates: "latitude longitude" },
+    dimensionNames: dimensions,
+  } as unknown as typeof DATAVAR;
+  const result = await getIrregularLatLonData("thetao", datavar, SOURCES);
+  expect(result.dimensions).toEqual(dimensions);
+  expect(result.timeDimensions).toEqual(["time"]);
+  expect(result.geographicDimensions).toEqual([1]);
+  const step = selectCoordinateTimeStep(result, dimensions, [1, null]);
+  expect(step.latitudes.data).toEqual(new Float32Array([3, 4, 5]));
+  expect(step.longitudes.data).toEqual(result.longitudes!.data);
 });
