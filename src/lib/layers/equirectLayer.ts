@@ -557,7 +557,7 @@ function createReprojectedMaterial(
       centerLat: { value: projectionHelper.center.lat },
       projectionRadius: { value: GLOBE_LAYER_RADIUS },
       azimuthalClipRadius: {
-        value: THREE.MathUtils.degToRad(AZIMUTHAL_CLIP_ANGLE),
+        value: degToRad(AZIMUTHAL_CLIP_ANGLE),
       },
     },
     vertexShader: reprojectedImageVertexShader,
