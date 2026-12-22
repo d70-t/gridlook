@@ -1029,11 +1029,14 @@ function toLonMajorCells(coordinates: TLatLonData, dimensions: string[]) {
 }
 
 /**
- * Lat/lon for the irregular grids: like getLatLonData, but grids with a CRS
- * and only 1-D axes get one reprojected lat/lon pair per cell. Grid detection
- * keeps using getLatLonData, which would otherwise call such grids
- * curvilinear. Also returns the time dimensions the coordinates move along
- * (see selectCoordinateTimeStep).
+ * For irregular grids with a CRS and only 1-D axes, reproject one lat/lon
+ * pair per cell. Grid detection uses getLatLonData to avoid classifying
+ * these grids as curvilinear.
+ *
+ * `dimensions` lists the variable's dimension names in storage order.
+ * `geographicDimensions` gives the indices of spatial axes in that list.
+ * `timeDimensions` names the axes along which coordinates move. These keep
+ * their sliders so selectCoordinateTimeStep can slice the coordinates.
  */
 export async function getIrregularLatLonData(
   variable: string,
@@ -1045,16 +1048,23 @@ export async function getIrregularLatLonData(
     ZarrDataManager.getDimensionNames(datasources!, variable),
   ]);
   const coordinates = toLonMajorCells(axesOrCells, dimensions);
+  const coordinateDimensions = [
+    ...(coordinates.latitudesAttrs.dimensionNames as string[]),
+    ...(coordinates.longitudesAttrs!.dimensionNames as string[]),
+  ];
   const timeDimensions = await findCoordinateTimeDimensions(
     datasources!,
     variable,
     dimensions,
-    [
-      ...(coordinates.latitudesAttrs.dimensionNames as string[]),
-      ...(coordinates.longitudesAttrs!.dimensionNames as string[]),
-    ]
+    coordinateDimensions
   );
-  return { ...coordinates, timeDimensions };
+  // Moving coordinates are sliced at the selected time, so keep its slider.
+  const geographicDimensions = dimensions.flatMap((name, index) =>
+    coordinateDimensions.includes(name) && !timeDimensions.includes(name)
+      ? [index]
+      : []
+  );
+  return { ...coordinates, dimensions, geographicDimensions, timeDimensions };
 }
 
 /**
