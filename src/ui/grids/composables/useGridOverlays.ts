@@ -51,6 +51,7 @@ import {
 } from "@/lib/shaders/gridShaders.ts";
 import {
   COASTLINE_RESOLUTIONS,
+  DEFAULT_COASTLINE_COLOR,
   GEOJSON_LAYER_STYLE_DEFAULTS,
   GRATICULE_SPACINGS,
   LAYER_KINDS,
@@ -78,7 +79,7 @@ type TOverlayLineStyle = {
 };
 
 const coastStyle: TOverlayLineStyle = {
-  color: "#ffffff",
+  color: DEFAULT_COASTLINE_COLOR,
   radius: 1,
 } as const;
 
@@ -121,6 +122,7 @@ export function getLayerRenderOrder(
 export function useGridOverlays(options: UseGridOverlaysOptions) {
   const store = useGlobeControlStore();
   const {
+    coastlineColor,
     coastlineResolution,
     graticuleSpacing,
     showCoastLines,
@@ -173,6 +175,13 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     }
   );
 
+  watch(coastlineColor, () => {
+    if (coast) {
+      applyCoastlineColor(coast);
+      redraw();
+    }
+  });
+
   watch(
     () => graticuleSpacing.value,
     () => {
@@ -203,6 +212,15 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
     );
   }
 
+  function applyCoastlineColor(line: THREE.LineSegments) {
+    const { lineColor } = (line.material as THREE.ShaderMaterial).uniforms;
+    // The line shader writes display RGB directly, so keep the picker's bytes.
+    (lineColor.value as THREE.Color).setStyle(
+      coastlineColor.value,
+      THREE.LinearSRGBColorSpace
+    );
+  }
+
   async function getCoastlines(updateId: number) {
     if (!coast) {
       const selectedResolution = coastlineResolution.value;
@@ -219,6 +237,7 @@ export function useGridOverlays(options: UseGridOverlaysOptions) {
         return undefined;
       }
       coast = lineSegments;
+      applyCoastlineColor(coast);
     }
     updateLineProjection(coast, coastStyle);
     return coast;

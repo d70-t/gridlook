@@ -21,6 +21,7 @@ export type TPresenterStatePayload = {
   showCoastLines?: boolean;
   showGraticules?: boolean;
   coastlineResolution?: string;
+  coastlineColor?: string;
   graticuleSpacing?: number;
   dimSlidersValues?: (number | null)[];
   selection?: { low: number; high: number };

@@ -451,6 +451,7 @@ function initLayersFromParams() {
   store.showCoastLines = coastlines?.visible ?? false;
   if (coastlines) {
     store.coastlineResolution = coastlines.resolution;
+    store.coastlineColor = coastlines.color;
   }
 
   const graticules = findLayerParam(entries, LAYER_KINDS.GRATICULES);
