@@ -91,7 +91,8 @@ stores, Icechunk repositories, Kerchunk reference files and NetCDF files.
   imagery as basemap, limited to land or water if needed, with place labels on
   vector maps. Other basemaps can be provided through a basemap catalog, see
   the `basemapcatalog` [URL parameter](url-parameters.md).
-- Choose 10m or 50m coastlines and 15° or 30° graticules.
+- Set the coastline color, coastline detail (10m or 50m) and graticule spacing
+  (15° or 30°).
 - Import custom PNG, JPG, and GeoTIFF files as image layers, optionally cut
   out to land or sea.
 - Create a GeoTIFF image layer from the currently loaded data, add it to the

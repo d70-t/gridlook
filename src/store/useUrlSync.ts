@@ -113,6 +113,7 @@ function getLayerUrlEntry(
         kind: LAYER_KINDS.COASTLINES,
         visible: store.showCoastLines,
         resolution: store.coastlineResolution,
+        color: store.coastlineColor,
       };
     case LAYER_KINDS.GRATICULES:
       return {

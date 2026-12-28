@@ -1,8 +1,9 @@
 import type { FeatureCollection } from "geojson";
 import * as THREE from "three";
 import { beforeEach, expect, it, vi } from "vitest";
-import { computed, effectScope, ref } from "vue";
+import { computed, effectScope, nextTick, ref } from "vue";
 
+import { ResourceCache } from "@/lib/layers/ResourceCache.ts";
 import type { TProjectionType } from "@/lib/projection/projectionUtils.ts";
 
 vi.stubGlobal("localStorage", { getItem: () => null });
@@ -125,6 +126,27 @@ beforeEach(() => {
   vi.clearAllMocks();
   setActivePinia(createPinia());
   pruneGeoJsonLayerData([]);
+});
+
+it("recolors the existing coastline without rebuilding it", async () => {
+  const { store, overlays, scene, scope } = setup();
+  using load = vi.spyOn(ResourceCache, "loadGeoJSON");
+  load.mockResolvedValueOnce({
+    type: "FeatureCollection",
+    features: [mixed.features[1]],
+  });
+  await overlays.updateCoastlines();
+  const coast = scene.getObjectByName("coastlines") as THREE.LineSegments;
+  const { lineColor } = (coast.material as THREE.ShaderMaterial).uniforms;
+  const color = () => lineColor.value.getHexString(THREE.LinearSRGBColorSpace);
+  expect(color()).toBe("ffffff");
+
+  store.coastlineColor = "#334455";
+  await nextTick();
+  expect(load).toHaveBeenCalledOnce();
+  expect(scene.getObjectByName("coastlines")).toBe(coast);
+  expect(color()).toBe("334455");
+  scope.stop();
 });
 
 it("draws a GeoJSON layer as fills, lines and points, styled from its entry", () => {

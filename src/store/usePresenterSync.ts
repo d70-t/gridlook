@@ -91,6 +91,7 @@ export function usePresenterSync(
     showCoastLines,
     showGraticules,
     coastlineResolution,
+    coastlineColor,
     graticuleSpacing,
     dimSlidersValues,
     selection,
@@ -164,6 +165,7 @@ export function usePresenterSync(
       showCoastLines: showCoastLines.value,
       showGraticules: showGraticules.value,
       coastlineResolution: coastlineResolution.value,
+      coastlineColor: coastlineColor.value,
       graticuleSpacing: graticuleSpacing.value,
       dimSlidersValues: opts?.includeDimSlidersValues
         ? gatherDimSlidersValues()
@@ -285,6 +287,9 @@ export function usePresenterSync(
     if (payload.coastlineResolution !== undefined) {
       coastlineResolution.value =
         payload.coastlineResolution as typeof coastlineResolution.value;
+    }
+    if (payload.coastlineColor !== undefined) {
+      coastlineColor.value = payload.coastlineColor;
     }
     if (payload.graticuleSpacing !== undefined) {
       graticuleSpacing.value =
@@ -440,6 +445,7 @@ export function usePresenterSync(
     () => showCoastLines.value,
     () => showGraticules.value,
     () => coastlineResolution.value,
+    () => coastlineColor.value,
     () => graticuleSpacing.value,
     () => JSON.stringify(selection.value),
     () => levelWhole.value,

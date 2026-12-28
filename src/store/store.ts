@@ -89,6 +89,8 @@ export const COASTLINE_RESOLUTIONS = {
 export type TCoastlineResolution =
   (typeof COASTLINE_RESOLUTIONS)[keyof typeof COASTLINE_RESOLUTIONS];
 
+export const DEFAULT_COASTLINE_COLOR = "#ffffff";
+
 export const GRATICULE_SPACINGS = {
   FIFTEEN_DEGREES: 15,
   THIRTY_DEGREES: 30,
@@ -315,6 +317,7 @@ export const useGlobeControlStore = defineStore("globeControl", {
       showDistanceScale: false,
       coastlineResolution:
         COASTLINE_RESOLUTIONS.FIFTY_M as TCoastlineResolution,
+      coastlineColor: DEFAULT_COASTLINE_COLOR,
       graticuleSpacing: GRATICULE_SPACINGS.THIRTY_DEGREES as TGraticuleSpacing,
       basemaps: undefined as TBasemapEntry[] | undefined,
       selectedBasemap: DEFAULT_BASEMAP as string,

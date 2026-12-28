@@ -77,6 +77,7 @@ const props = defineProps<{
 
 const store = useGlobeControlStore();
 const {
+  coastlineColor,
   coastlineResolution,
   dimSlidersValues,
   graticuleSpacing,
@@ -1012,6 +1013,13 @@ function getLayerName(layer: TLayerEntry) {
         </div>
         <div class="layer-actions">
           <template v-if="layer.kind === LAYER_KINDS.COASTLINES">
+            <input
+              v-model="coastlineColor"
+              class="input is-small is-clickable p-0 coastline-color"
+              type="color"
+              title="Coastline color"
+              aria-label="Coastline color"
+            />
             <div class="select is-small layer-select">
               <select v-model="coastlineResolution" title="Coastline detail">
                 <option :value="COASTLINE_RESOLUTIONS.TEN_M">10m</option>
@@ -1640,6 +1648,10 @@ function getLayerName(layer: TLayerEntry) {
   display: flex;
   justify-content: flex-end;
   gap: 0.35rem;
+}
+
+.coastline-color {
+  width: 2rem;
 }
 
 .layer-select select {

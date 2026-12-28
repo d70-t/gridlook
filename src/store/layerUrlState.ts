@@ -1,5 +1,6 @@
 import {
   COASTLINE_RESOLUTIONS,
+  DEFAULT_COASTLINE_COLOR,
   GEOJSON_LAYER_OPACITY,
   GEOJSON_LAYER_STYLE_DEFAULTS,
   GEOJSON_POINT_SIZE,
@@ -49,6 +50,7 @@ export type TLayerUrlEntry =
       kind: typeof LAYER_KINDS.COASTLINES;
       visible: boolean;
       resolution: TCoastlineResolution;
+      color: string;
     }
   | {
       kind: typeof LAYER_KINDS.GRATICULES;
@@ -268,6 +270,7 @@ function parseLayer(kind: string, f: string[]): TLayerUrlEntry | undefined {
           COASTLINE_RESOLUTIONS,
           COASTLINE_RESOLUTIONS.FIFTY_M
         ),
+        color: parseColor(f[2], DEFAULT_COASTLINE_COLOR),
       };
     case LAYER_KINDS.GRATICULES:
       return {
@@ -394,8 +397,10 @@ function formatGeoJsonFields(
 
 function formatFields(entry: TLayerUrlEntry): string[] {
   switch (entry.kind) {
-    case LAYER_KINDS.COASTLINES:
-      return [formatFlag(entry.visible), entry.resolution];
+    case LAYER_KINDS.COASTLINES: {
+      const { visible, resolution, color } = entry;
+      return [formatFlag(visible), resolution, formatColor(color)];
+    }
     case LAYER_KINDS.GRATICULES:
       return [formatFlag(entry.visible), String(entry.spacing)];
     case LAYER_KINDS.GRID:
