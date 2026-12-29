@@ -1,4 +1,5 @@
 import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { nearestIndex } from "@/utils/array.ts";
 import { normalizeLongitude } from "@/utils/earth.ts";
 
 // One entry per latitude row, sorted north to south.
@@ -79,21 +80,7 @@ function findGaussianReducedPoint(
   lon: number
 ) {
   const { rowLatitudes } = grid;
-  let low = 0;
-  let high = rowLatitudes.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (rowLatitudes[mid] > lat) {
-      low = mid + 1;
-    } else {
-      high = mid;
-    }
-  }
-  const row =
-    low === rowLatitudes.length ||
-    (low > 0 && rowLatitudes[low - 1] - lat < lat - rowLatitudes[low])
-      ? low - 1
-      : low;
+  const row = nearestIndex(rowLatitudes, lat);
   const count = grid.rowPointCounts[row];
   const spacing = 360 / count;
   const firstLongitude = grid.rowFirstLongitudes[row];

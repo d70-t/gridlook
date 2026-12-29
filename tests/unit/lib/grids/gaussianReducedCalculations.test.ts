@@ -27,6 +27,7 @@ it("finds the cell centered on each point", () => {
   expect(index.findNearest(89, 44)).toEqual({ lat: 45, lon: 0, value: 3 });
   expect(index.findNearest(1, 46)).toEqual({ lat: 45, lon: 90, value: 4 });
   expect(index.findNearest(30, -46)).toEqual({ lat: 45, lon: -90, value: 6 });
+  expect(index.findNearest(0, 0)).toEqual({ lat: -45, lon: 0, value: 1 });
   expect(index.findNearest(-1, 89)).toEqual({ lat: -45, lon: 0, value: 1 });
   expect(index.findNearest(-89, -91)).toEqual({
     lat: -45,
