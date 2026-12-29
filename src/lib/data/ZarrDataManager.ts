@@ -27,6 +27,7 @@ import {
   type TZarrFormat,
   type TZarrDggsMetadata,
 } from "@/lib/types/GlobeTypes.ts";
+import { getVariableGroup } from "@/utils/variableName.ts";
 
 type TNetCDFNode = {
   readonly format: typeof ZARR_FORMAT.NETCDF;
@@ -431,7 +432,7 @@ export class ZarrDataManager {
       return "/";
     }
 
-    return variable.split("/").slice(0, -1).join("/");
+    return getVariableGroup(variable);
   }
 
   static resolveVariablePath(
@@ -441,7 +442,7 @@ export class ZarrDataManager {
     if (variable.includes("/") || !contextVariable.includes("/")) {
       return variable;
     }
-    const groupPath = contextVariable.split("/").slice(0, -1).join("/");
+    const groupPath = getVariableGroup(contextVariable);
     return `${groupPath}/${variable}`;
   }
 
