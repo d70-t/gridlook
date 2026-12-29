@@ -19,6 +19,8 @@ type EmptyObj = Record<PropertyKey, never>;
 
 export type TBounds = EmptyObj | { low: number; high: number };
 
+export type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
+
 export type TDimensionSelection = (number | null | zarr.Slice)[];
 
 export type TDimensionRange = {
