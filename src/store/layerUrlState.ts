@@ -21,6 +21,7 @@ import {
   type TRgbVariables,
 } from "@/lib/data/rgbComposite.ts";
 import { availableColormaps } from "@/lib/shaders/colormapShaders.ts";
+import { MAX_VOLUME_CHANNEL_COUNT } from "@/lib/volume/volumeGrid.ts";
 import {
   DEFAULT_BASEMAP,
   DEFAULT_BASEMAP_OPTIONS,
@@ -34,7 +35,6 @@ import {
    "geojson", which appears once per source URL. */
 
 const DEFAULT_LAYERS_PARAM = "coastlines;grid";
-const MAX_VOLUME_SELECTIONS = 4;
 const DEFAULT_STREAMLINE_OPACITY = 0.55;
 // Replaces the textured land/sea mask of legacy URLs.
 const SATELLITE_BASEMAP = "versatiles-satellite";
@@ -186,7 +186,7 @@ function parseVolumeSelections(fields: string[]): TVolumeSelection[] {
       opacity: parseOpacity(opacity, LAYER_OPACITY.MAX),
     });
   }
-  return selections.slice(0, MAX_VOLUME_SELECTIONS);
+  return selections.slice(0, MAX_VOLUME_CHANNEL_COUNT);
 }
 
 /* Free text of a GeoJSON layer (its URL, a property name) is percent-encoded

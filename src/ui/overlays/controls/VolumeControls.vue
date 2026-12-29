@@ -5,6 +5,7 @@ import { computed, watch } from "vue";
 import PopupDialog from "./PopupDialog.vue";
 
 import type { TModelInfo } from "@/lib/types/GlobeTypes.ts";
+import { MAX_VOLUME_CHANNEL_COUNT } from "@/lib/volume/volumeGrid.ts";
 import {
   DEFAULT_VOLUME_COLOR,
   getVolumeVariablesForGroup,
@@ -129,7 +130,7 @@ function addSelection() {
     volumeSelections.value[0]?.variable
   ).filter((name) => !used.has(name));
   const variable = preferredVolumeVariable(available);
-  if (!variable || volumeSelections.value.length >= 4) {
+  if (!variable || volumeSelections.value.length >= MAX_VOLUME_CHANNEL_COUNT) {
     return;
   }
   store.setVolumeSelections([
@@ -154,7 +155,7 @@ function removeSelection(index: number) {
 }
 
 const canAdd = computed(() => {
-  if (volumeSelections.value.length >= 4) {
+  if (volumeSelections.value.length >= MAX_VOLUME_CHANNEL_COUNT) {
     return false;
   }
   const used = new Set(

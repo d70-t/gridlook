@@ -2,7 +2,11 @@ import { getHealpixVolumeSourceCells } from "./healpixVolumeMapping.ts";
 import type { THealpixVolumeGrid } from "./healpixVolumeMapping.ts";
 import { getProjectedVolumeMapping } from "./projectedVolumeMapping.ts";
 import { getRegularVolumeMapping } from "./regularVolumeMapping.ts";
-import { VOLUME_GRID_TYPES, type TVolumeGrid } from "./volumeGrid.ts";
+import {
+  MAX_VOLUME_CHANNEL_COUNT,
+  VOLUME_GRID_TYPES,
+  type TVolumeGrid,
+} from "./volumeGrid.ts";
 
 import type { TGeoBounds } from "@/lib/layers/equirectLayer.ts";
 import { clamp } from "@/utils/math.ts";
@@ -13,7 +17,6 @@ export const HIGH_RES_VOLUME_TEXTURE_BUDGET_BYTES = 512 * 1024 * 1024;
 const STANDARD_VOLUME_TEXTURE_WIDTH = 2048;
 const MAX_VOLUME_TEXTURE_WIDTH = 4096;
 const HIGH_RES_VOLUME_TEXTURE_DEPTH = 32;
-const MAX_VOLUME_CHANNEL_COUNT = 4;
 export const RESERVED_VOLUME_CHANNEL_COUNT = 2;
 
 const LOG_10 = Math.log(10);

@@ -1,5 +1,7 @@
 import type { GridOptions } from "healpix-geo";
 
+export const MAX_VOLUME_CHANNEL_COUNT = 4;
+
 export const VOLUME_GRID_TYPES = {
   HEALPIX: "healpix",
   REGULAR: "regular",

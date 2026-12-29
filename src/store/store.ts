@@ -32,6 +32,7 @@ import type {
   TBounds,
   TDimensionRange,
 } from "@/lib/types/GlobeTypes.ts";
+import { MAX_VOLUME_CHANNEL_COUNT } from "@/lib/volume/volumeGrid.ts";
 import {
   DEFAULT_BASEMAP,
   DEFAULT_BASEMAP_OPTIONS,
@@ -787,11 +788,13 @@ export const useGlobeControlStore = defineStore("globeControl", {
       this.rgbSettings = { ...this.rgbSettings, ...patch };
     },
     setVolumeSelections(selections: TVolumeSelection[]) {
-      this.volumeSelections = selections.slice(0, 4).map((selection) => ({
-        variable: selection.variable,
-        color: selection.color,
-        opacity: normalizeLayerOpacity(selection.opacity),
-      }));
+      this.volumeSelections = selections
+        .slice(0, MAX_VOLUME_CHANNEL_COUNT)
+        .map((selection) => ({
+          variable: selection.variable,
+          color: selection.color,
+          opacity: normalizeLayerOpacity(selection.opacity),
+        }));
     },
     // moves the entry so it ends up at index `toIndex` of the resulting array
     moveLayer(id: string, toIndex: number) {

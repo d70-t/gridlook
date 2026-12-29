@@ -18,6 +18,7 @@ import {
   loadVolumeData,
 } from "@/lib/volume/volumeData.ts";
 import {
+  MAX_VOLUME_CHANNEL_COUNT,
   VOLUME_GRID_TYPES,
   type TVolumeGrid,
 } from "@/lib/volume/volumeGrid.ts";
@@ -132,7 +133,10 @@ export function useVolume(options: TOptions) {
     const revision = ++requestRevision;
     const requestContext = context;
     const datasources = options.getDatasources();
-    const selections = store.volumeSelections.slice(0, 4);
+    const selections = store.volumeSelections.slice(
+      0,
+      MAX_VOLUME_CHANNEL_COUNT
+    );
     const renderer = options.getRenderer();
     if (
       disposed ||
