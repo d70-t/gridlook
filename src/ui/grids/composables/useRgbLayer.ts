@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { onScopeDispose, watch, type ComputedRef, type Ref } from "vue";
-import type * as zarr from "zarrita";
 
 import { getLayerRenderOrder } from "../layerOrder.ts";
 
@@ -28,6 +27,7 @@ import {
   makeGpuProjectedRgbTextureMaterial,
 } from "@/lib/shaders/gridShaders.ts";
 import type {
+  TDataVar,
   TDataSource,
   TDimInfo,
   TDimensionRange,
@@ -87,8 +87,6 @@ type TRgbContext = {
   // composite read for a level or window the grid has left is not installed
   isCurrent: () => boolean;
 };
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
 /** What one channel reads, and the array whose attributes decode it. */
 export type TRgbChannelRead = {

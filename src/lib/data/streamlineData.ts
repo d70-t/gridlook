@@ -16,13 +16,12 @@ import { resolveVectorMagnitude } from "@/lib/data/vectorMagnitude.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
 import type {
+  TDataVar,
   TDimensionSelection,
   TSourceLevel,
   TSources,
 } from "@/lib/types/GlobeTypes.ts";
 import { getVariableGroup } from "@/utils/variableName.ts";
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
 type TOptions = {
   pair: TVectorVariablePair;

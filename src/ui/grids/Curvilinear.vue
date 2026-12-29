@@ -71,7 +71,11 @@ import {
   makeGpuProjectedTextureMaterial,
   updateProjectionUniforms,
 } from "@/lib/shaders/gridShaders.ts";
-import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
+import type {
+  TDataVar,
+  TDimensionSelection,
+  TSources,
+} from "@/lib/types/GlobeTypes.ts";
 import { loadProjectedVolumeGrid } from "@/lib/volume/volumeData.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
@@ -87,8 +91,6 @@ const {
   getDimensionValues,
   fetchVariableData,
 } = useGridVariable(() => props.datasources!);
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
 // Grid points as row-major lat/lon arrays of `nj` rows and `ni` columns.
 type TGridPoints = {

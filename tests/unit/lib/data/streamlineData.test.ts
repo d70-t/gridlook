@@ -4,13 +4,15 @@ import type * as zarr from "zarrita";
 import { loadVectorComponents } from "@/lib/data/streamlineData.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
-import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
+import {
+  type TDataVar,
+  ZARR_FORMAT,
+  type TSources,
+} from "@/lib/types/GlobeTypes.ts";
 
 vi.mock("@/lib/grids/gridDataWorkerClient.ts", () => ({
   getGridVariableData: vi.fn(),
 }));
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
 function dataVariable(shape: number[], attrs: zarr.Attributes = {}) {
   return { attrs, shape } as unknown as TDataVar;

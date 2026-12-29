@@ -1,5 +1,3 @@
-import type * as zarr from "zarrita";
-
 import type { useGridStreamlines } from "./useGridStreamlines.ts";
 import { useGridVariable } from "./useGridVariable.ts";
 import type { useScalarFieldCache } from "./useScalarFieldCache.ts";
@@ -14,7 +12,7 @@ import {
   decodeVariableDataAndGetBounds,
 } from "@/lib/data/variableDecoding.ts";
 import type { TIrregularCoordinates } from "@/lib/grids/gridWorkerTypes.ts";
-import type { TSources } from "@/lib/types/GlobeTypes.ts";
+import type { TDataVar, TSources } from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
 export type TIrregularFrame = {
@@ -36,8 +34,6 @@ type TOptions = {
   streamlines: Pick<ReturnType<typeof useGridStreamlines>, "setContext">;
   prepareScalar: (frame: TIrregularFrame) => Promise<() => void>;
 };
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
 /** Point and Delaunay grids share the same slice and differ in how they draw it. */
 // eslint-disable-next-line max-lines-per-function

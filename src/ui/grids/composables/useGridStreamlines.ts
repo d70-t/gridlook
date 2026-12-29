@@ -1,6 +1,5 @@
 import type * as THREE from "three";
 import { onScopeDispose, type ComputedRef } from "vue";
-import type * as zarr from "zarrita";
 
 import { useStreamlineLayer } from "./useStreamlineLayer.ts";
 
@@ -21,11 +20,13 @@ import {
   type TVectorMagnitudeData,
 } from "@/lib/data/vectorMagnitude.ts";
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
-import type { TDimensionSelection, TSources } from "@/lib/types/GlobeTypes.ts";
+import type {
+  TDataVar,
+  TDimensionSelection,
+  TSources,
+} from "@/lib/types/GlobeTypes.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { useLog } from "@/ui/common/useLog.ts";
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
 
 type TCreateField = (
   uData: Float32Array,
