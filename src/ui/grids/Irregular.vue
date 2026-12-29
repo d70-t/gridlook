@@ -5,11 +5,11 @@ import { computed, onBeforeMount, onBeforeUnmount, ref } from "vue";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridStreamlines } from "./composables/useGridStreamlines.ts";
 import {
   useIrregularGridData,
   type TIrregularFrame,
 } from "./composables/useIrregularGridData.ts";
-import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
@@ -90,7 +90,7 @@ const scalarCache = useScalarFieldCache({
   redraw,
 });
 
-const streamlines = useIrregularStreamlines({
+const streamlines = useGridStreamlines({
   getDatasources: () => props.datasources,
   getPreferredVariable: () => varnameSelector.value,
   getDataVar,

@@ -11,6 +11,7 @@ import type {
   TGeoSampleIndex,
 } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridStreamlines } from "./composables/useGridStreamlines.ts";
 import { useGridVariable } from "./composables/useGridVariable.ts";
 import {
   getRgbChannelReads,
@@ -19,7 +20,6 @@ import {
 } from "./composables/useRgbLayer.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
-import { useStreamlineLayer } from "./composables/useStreamlineLayer.ts";
 import { useViewWindow } from "./composables/useViewWindow.ts";
 import { useVolume } from "./composables/useVolume.ts";
 
@@ -44,11 +44,9 @@ import {
   coarsestLevelOf,
   currentLevel,
   levelRangeOrigin,
-  STREAMLINES_NEED_WHOLE_LEVEL,
   variableOnLevel,
 } from "@/lib/data/levels.ts";
 import { interleaveRgba, mergeRgbBounds } from "@/lib/data/rgbComposite.ts";
-import { loadVectorComponents } from "@/lib/data/streamlineData.ts";
 import {
   castDataVarToFloat32,
   decodeVariableDataAndGetBounds,
@@ -56,12 +54,9 @@ import {
 import {
   IrregularVectorField,
   RegularVectorField,
-  resolveVectorVariablePair,
+  type TVectorFieldBuildOptions,
 } from "@/lib/data/vectorField.ts";
-import {
-  createVectorMagnitudeData,
-  type TVectorMagnitudeData,
-} from "@/lib/data/vectorMagnitude.ts";
+import type { TVectorMagnitudeData } from "@/lib/data/vectorMagnitude.ts";
 import {
   regularWindow,
   windowCovers,
@@ -164,11 +159,7 @@ let projectedGrid: TProjectedVolumeGrid | undefined;
 // Converts native axis coordinates (rotated pole or projected x/y) to lon/lat
 let nativeProjection: TProjectionConverter | undefined;
 const selectedDimensionNames = ref<string[]>([]);
-let lastStreamlineIndices: TDimensionSelection | undefined;
 let lastDatavar: zarr.Array<zarr.DataType, zarr.AsyncReadable> | undefined;
-let streamlineRequestRevision = 0;
-let cachedMagnitude: TVectorMagnitudeData | undefined;
-let cachedStreamlineKey: string | undefined;
 
 const BATCH_SIZE = 60;
 const MAX_GEO_RESOLUTION = 512;
@@ -205,12 +196,18 @@ const scalarCache = useScalarFieldCache({
   redraw,
 });
 
-const streamlines = useStreamlineLayer({
+const streamlines = useGridStreamlines({
+  getDatasources: () => props.datasources,
+  getPreferredVariable: () => varnameSelector.value,
+  getDataVar,
   getScene,
   redraw,
   projectionHelper,
   onProjectionChange,
   registerAnimationCallback,
+  showMagnitude,
+  restoreScalar: scalarCache.restoreScalar,
+  isPartialLevel: () => gridWindow !== undefined,
 });
 
 const rgbLayer = useRgbLayer({
@@ -262,16 +259,8 @@ const { datasourceUpdate } = useGridDataLoader({
   canLoadByView,
   viewWindowStale: () => view.viewWindowStale(),
   updateColormap: () => updateColormap(drawnMeshes()),
-  refreshStreamlines: async (reuseCached) => {
-    if (lastStreamlineIndices) {
-      await updateStreamlines(lastStreamlineIndices, reuseCached);
-    }
-  },
-  suspendStreamlines: () => {
-    streamlineRequestRevision++;
-    store.streamlineLoading = false;
-    store.streamlineProgress = undefined;
-  },
+  refreshStreamlines: streamlines.refresh,
+  suspendStreamlines: streamlines.suspend,
 });
 
 const isLatOnly = ref(false);
@@ -1237,7 +1226,7 @@ async function showMagnitude(scalar: TVectorMagnitudeData) {
 async function makeVectorField(
   uData: Float32Array,
   vData: Float32Array,
-  isCurrent: () => boolean
+  buildOptions: TVectorFieldBuildOptions
 ) {
   if (!nativeProjection) {
     return new RegularVectorField(
@@ -1257,149 +1246,8 @@ async function makeVectorField(
     coordinates.longitudes.data,
     uData,
     vData,
-    {
-      isCancelled: () => !isCurrent() || !store.isStreamlineLayerEnabled(),
-      onProgress: (progress) => {
-        if (isCurrent() && store.isStreamlineLayerEnabled()) {
-          streamlines.setFieldProgress(progress);
-        }
-      },
-    }
+    buildOptions
   );
-}
-
-function selectedVectorPair() {
-  return resolveVectorVariablePair(
-    Object.keys(
-      (props.datasources && currentLevel(props.datasources)?.datasources) ?? {}
-    ),
-    varnameSelector.value,
-    store.streamlineSelection,
-    store.isStreamlineLayerEnabled() ? store.streamlinePair : undefined
-  );
-}
-
-// eslint-disable-next-line max-lines-per-function
-async function updateStreamlines(
-  selectedIndices: TDimensionSelection,
-  reuseCached = false
-) {
-  const requestRevision = ++streamlineRequestRevision;
-  const pair = selectedVectorPair();
-  if (!pair || isLatOnly.value || !props.datasources) {
-    cachedMagnitude = undefined;
-    cachedStreamlineKey = undefined;
-    store.setStreamlineMagnitudeInfo(undefined);
-    streamlines.clear();
-    return;
-  }
-  const requestKey = JSON.stringify({
-    indices: selectedIndices,
-    pair: [pair.u, pair.v],
-    level: store.streamlineLevelIndex,
-  });
-  if (
-    reuseCached &&
-    requestKey === cachedStreamlineKey &&
-    streamlines.showCached()
-  ) {
-    if (store.streamlineMagnitudeDisplayed && cachedMagnitude) {
-      await showMagnitude(cachedMagnitude);
-    }
-    return;
-  }
-  if (!store.isStreamlineLayerEnabled()) {
-    if (requestKey === cachedStreamlineKey) {
-      store.setStreamlinePair(pair);
-    } else {
-      cachedMagnitude = undefined;
-      cachedStreamlineKey = undefined;
-      store.setStreamlineMagnitudeInfo(undefined);
-      streamlines.setAvailablePair(pair);
-    }
-    return;
-  }
-  if (gridWindow !== undefined) {
-    // only a level picked by hand that is over the whole-level cap gets here
-    cachedMagnitude = undefined;
-    cachedStreamlineKey = undefined;
-    store.setStreamlineMagnitudeInfo(undefined);
-    streamlines.clear(STREAMLINES_NEED_WHOLE_LEVEL);
-    return;
-  }
-
-  streamlines.startLoading();
-  try {
-    const components = await loadVectorComponents({
-      pair,
-      datasources: props.datasources,
-      getDataVar,
-      currentDimensionNames: selectedDimensionNames.value,
-      currentIndices: selectedIndices,
-      spatialDimensionNames: selectedDimensionNames.value.slice(-2),
-      expectedDataLength: latitudes.value.length * longitudes.value.length,
-      selectedLevelIndex: store.streamlineLevelIndex,
-    });
-    if (requestRevision !== streamlineRequestRevision) {
-      return;
-    }
-    store.setStreamlineLevelInfo(components?.levelInfo);
-    store.setStreamlineMagnitudeInfo(
-      components?.magnitudeInfo,
-      components?.canDeriveMagnitude
-    );
-    if (!components || components.incompatibility !== undefined) {
-      cachedMagnitude = undefined;
-      cachedStreamlineKey = undefined;
-      streamlines.clear(components?.incompatibility);
-      return;
-    }
-    if (
-      !(await streamlines.prepareField(
-        () => requestRevision === streamlineRequestRevision
-      ))
-    ) {
-      return;
-    }
-    const field = await makeVectorField(
-      components.uData,
-      components.vData,
-      () => requestRevision === streamlineRequestRevision
-    );
-    if (!field || requestRevision !== streamlineRequestRevision) {
-      return;
-    }
-    const magnitude =
-      components.magnitudeInfo && components.canDeriveMagnitude
-        ? createVectorMagnitudeData(
-            components.uData,
-            components.vData,
-            components.magnitudeInfo
-          )
-        : undefined;
-    const rendered = await streamlines.setField(
-      field,
-      pair,
-      () => requestRevision === streamlineRequestRevision,
-      async () => {
-        if (store.streamlineMagnitudeDisplayed && magnitude) {
-          await showMagnitude(magnitude);
-        } else {
-          await scalarCache.restoreScalar();
-        }
-      }
-    );
-    if (!rendered || requestRevision !== streamlineRequestRevision) {
-      return;
-    }
-    cachedMagnitude = magnitude;
-    cachedStreamlineKey = requestKey;
-  } catch (error) {
-    if (requestRevision === streamlineRequestRevision) {
-      streamlines.clear();
-      logError(error, "Could not render vector streamlines");
-    }
-  }
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -1437,8 +1285,6 @@ async function fetchAndRenderData(
   );
 
   const hoverIndex = buildHoverSamples(rawData);
-
-  lastStreamlineIndices = indices;
 
   if (!isCurrent()) {
     return;
@@ -1497,7 +1343,17 @@ async function fetchAndRenderData(
     fillValue,
     isCurrent,
   });
-  await updateStreamlines(indices);
+  await streamlines.setContext(
+    isLatOnly.value
+      ? undefined
+      : {
+          dimensionNames: selectedDimensionNames.value,
+          indices,
+          spatialDimensionNames: selectedDimensionNames.value.slice(-2),
+          expectedDataLength: latitudes.value.length * longitudes.value.length,
+          createField: makeVectorField,
+        }
+  );
   if (isCurrent() && !store.streamlineMagnitudeDisplayed) {
     await scalarCache.restoreScalar();
   }
@@ -1520,7 +1376,6 @@ onBeforeMount(async () => {
 });
 
 onBeforeUnmount(() => {
-  streamlineRequestRevision++;
   terminateGridDataWorker();
   removeBackdrop();
   for (const mesh of meshes) {

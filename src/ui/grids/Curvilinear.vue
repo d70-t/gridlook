@@ -10,8 +10,8 @@ import {
   type TGeoSampleIndex,
 } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridStreamlines } from "./composables/useGridStreamlines.ts";
 import { useGridVariable } from "./composables/useGridVariable.ts";
-import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 import { useViewWindow } from "./composables/useViewWindow.ts";
@@ -30,7 +30,6 @@ import { selectCoordinateTimeStep } from "@/lib/data/irregularGridHelpers.ts";
 import {
   coarsestLevelOf,
   levelRangeOrigin,
-  STREAMLINES_NEED_WHOLE_LEVEL,
   variableOnLevel,
 } from "@/lib/data/levels.ts";
 import {
@@ -213,7 +212,7 @@ const volume = useVolume({
   onMotionStateChange,
 });
 
-const streamlines = useIrregularStreamlines({
+const streamlines = useGridStreamlines({
   getDatasources: () => props.datasources,
   getPreferredVariable: () => varnameSelector.value,
   getDataVar,
@@ -224,6 +223,7 @@ const streamlines = useIrregularStreamlines({
   registerAnimationCallback,
   showMagnitude,
   restoreScalar: scalarCache.restoreScalar,
+  isPartialLevel: () => gridWindow !== undefined,
 });
 
 async function showMagnitude(scalar: TVectorMagnitudeData) {
@@ -282,19 +282,6 @@ const view = useViewWindow<TProjectedWindow>({
   covers: projectedWindowCovers,
 });
 
-/** Streamlines read a whole level: none on the window of a level. */
-function refreshStreamlines(reuseCached?: boolean) {
-  if (gridWindow !== undefined) {
-    streamlines.clear(
-      store.isStreamlineLayerEnabled()
-        ? STREAMLINES_NEED_WHOLE_LEVEL
-        : undefined
-    );
-    return;
-  }
-  return streamlines.refresh(reuseCached);
-}
-
 const { datasourceUpdate } = useGridDataLoader({
   getDatasources: () => props.datasources,
   getDataVar,
@@ -311,7 +298,7 @@ const { datasourceUpdate } = useGridDataLoader({
   canLoadByView,
   viewWindowStale: () => view.viewWindowStale(),
   updateColormap: () => updateColormap(drawnMeshes()),
-  refreshStreamlines,
+  refreshStreamlines: streamlines.refresh,
   suspendStreamlines: streamlines.suspend,
 });
 
@@ -821,23 +808,6 @@ function showBackdrop(frame: TBackdropFrame | undefined) {
   }
 }
 
-function updateStreamlines(
-  grid: TCurvilinearGrid,
-  dimensionNames: string[],
-  indices: TDimensionSelection
-) {
-  if (gridWindow !== undefined) {
-    return refreshStreamlines();
-  }
-  return streamlines.setContext({
-    latitudes: grid.latitudes,
-    longitudes: grid.longitudes,
-    dimensionNames,
-    indices,
-    spatialDimensionNames: dimensionNames.slice(-2),
-  });
-}
-
 // eslint-disable-next-line max-lines-per-function
 async function fetchAndRenderData(datavar: TDataVar, isCurrent: () => boolean) {
   const dimensionNames = await getDimensionNames();
@@ -922,7 +892,13 @@ async function fetchAndRenderData(datavar: TDataVar, isCurrent: () => boolean) {
     fillValue,
     isCurrent,
   });
-  await updateStreamlines(grid, dimensionNames, indices);
+  await streamlines.setContext({
+    latitudes: grid.latitudes,
+    longitudes: grid.longitudes,
+    dimensionNames,
+    indices,
+    spatialDimensionNames: dimensionNames.slice(-2),
+  });
   if (isCurrent() && !store.streamlineMagnitudeDisplayed) {
     await scalarCache.restoreScalar();
   }

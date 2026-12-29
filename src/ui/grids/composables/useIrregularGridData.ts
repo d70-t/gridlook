@@ -1,7 +1,7 @@
 import type * as zarr from "zarrita";
 
+import type { useGridStreamlines } from "./useGridStreamlines.ts";
 import { useGridVariable } from "./useGridVariable.ts";
-import type { useIrregularStreamlines } from "./useIrregularStreamlines.ts";
 import type { useScalarFieldCache } from "./useScalarFieldCache.ts";
 
 import { getIrregularLatLonData } from "@/lib/data/coordinateVariables.ts";
@@ -33,7 +33,7 @@ type TOptions = {
     ReturnType<typeof useScalarFieldCache>,
     "captureScalar" | "restoreScalar"
   >;
-  streamlines: Pick<ReturnType<typeof useIrregularStreamlines>, "setContext">;
+  streamlines: Pick<ReturnType<typeof useGridStreamlines>, "setContext">;
   prepareScalar: (frame: TIrregularFrame) => Promise<() => void>;
 };
 

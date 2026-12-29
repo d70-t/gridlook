@@ -6,8 +6,8 @@ import * as zarr from "zarrita";
 
 import { useGridHoverLookup } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridStreamlines } from "./composables/useGridStreamlines.ts";
 import { useGridVariable } from "./composables/useGridVariable.ts";
-import { useIrregularStreamlines } from "./composables/useIrregularStreamlines.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
 
@@ -97,7 +97,7 @@ const scalarCache = useScalarFieldCache({
   redraw,
 });
 
-const streamlines = useIrregularStreamlines({
+const streamlines = useGridStreamlines({
   getDatasources: () => props.datasources,
   getPreferredVariable: () => varnameSelector.value,
   getDataVar,
