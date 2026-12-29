@@ -43,8 +43,6 @@ it("slices lat(time, ny) and lon(time, nx) to one time step's meshgrid", () => {
     reconcileCoordinateArrays(
       lat.data as Float32Array,
       lon.data as Float32Array,
-      lat.shape,
-      lon.shape,
       6
     )
   ).toEqual({

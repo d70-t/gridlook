@@ -13,8 +13,6 @@ function buildTestGrid() {
   return buildIrregularDelaunayGrid(
     new Float32Array([0, 0, 1, 1]),
     new Float32Array([0, 1, 1, 0]),
-    [4],
-    [4],
     4
   );
 }

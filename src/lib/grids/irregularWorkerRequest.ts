@@ -24,8 +24,6 @@ export function prepareIrregularWorkerRequest<
       latitudes,
       longitudes,
       data,
-      latitudeShape: [...request.latitudeShape],
-      longitudeShape: [...request.longitudeShape],
     },
     transfer: [latitudes.buffer, longitudes.buffer, data.buffer],
   };

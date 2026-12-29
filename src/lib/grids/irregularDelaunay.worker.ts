@@ -74,8 +74,6 @@ function buildGrid(request: TIrregularDelaunayWorkerRequest) {
     cachedGrid = buildIrregularDelaunayGrid(
       request.latitudes,
       request.longitudes,
-      request.latitudeShape,
-      request.longitudeShape,
       request.data.length
     );
     cachedPointCount = request.data.length;

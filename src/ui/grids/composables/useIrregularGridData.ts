@@ -4,7 +4,7 @@ import type { useScalarFieldCache } from "./useScalarFieldCache.ts";
 
 import { getIrregularLatLonData } from "@/lib/data/coordinateVariables.ts";
 import {
-  reconcileCoordinates,
+  reconcileCoordinateArrays,
   selectCoordinateTimeStep,
 } from "@/lib/data/irregularGridHelpers.ts";
 import {
@@ -100,8 +100,6 @@ export function useIrregularGridData(options: TOptions) {
     const coordinates = {
       latitudes: latitudes.data as Float32Array,
       longitudes: longitudes.data as Float32Array,
-      latitudeShape: [...latitudes.shape],
-      longitudeShape: [...longitudes.shape],
     };
     const render = await prepareScalar({
       ...scalar,
@@ -116,9 +114,9 @@ export function useIrregularGridData(options: TOptions) {
     if (!isCurrent()) {
       return;
     }
-    const samples = reconcileCoordinates(
-      latitudes,
-      longitudes,
+    const samples = reconcileCoordinateArrays(
+      coordinates.latitudes,
+      coordinates.longitudes,
       scalar.data.length
     );
     magnitudeCoordinates = coordinates;

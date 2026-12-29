@@ -15,8 +15,6 @@ it.each([
     ...options,
     latitudes: new Float32Array([10, 20]),
     longitudes: new Float32Array([30, 40]),
-    latitudeShape: [2],
-    longitudeShape: [2],
     data: new Float32Array([5, 6]),
     batchSize: 2,
   };
