@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type * as zarr from "zarrita";
 
+import { fetchDimensionDetails } from "@/lib/data/dimensionData.ts";
 import { loadVectorComponents } from "@/lib/data/streamlineData.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
@@ -221,7 +222,15 @@ it("reads a level's vertical coordinate again after a level switch", async () =>
       selectedLevelIndex: 0,
     });
 
+  const [scalar] = await fetchDimensionDetails(
+    "v",
+    datasource,
+    [{ name: "level", startPos: 0, minBound: 0, maxBound: 1 }],
+    [1]
+  );
+  expect(scalar).toMatchObject({ current: 850, longName: "Pressure level" });
   expect((await load())?.levelInfo?.values).toEqual([1000, 850]);
+  expect(ZarrDataManager.getVariableDataFromArray).toHaveBeenCalledTimes(1);
   datasource.selectedLevel = 1;
   expect((await load())?.levelInfo?.values).toEqual([925, 500]);
 });
