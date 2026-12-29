@@ -113,11 +113,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     getDatasetSource: source,
   },
 }));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: source,
-  fetchDataVariable: async (_variable: string, sources: TLevelSources) =>
-    describeArray(source(sources), "t"),
-}));
 vi.mock("@/lib/data/dimensionData.ts", () => ({
   fetchDimensionDetails: async () => [],
 }));

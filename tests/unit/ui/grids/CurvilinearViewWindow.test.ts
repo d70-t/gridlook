@@ -91,6 +91,13 @@ vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
 }));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
+    getVariableInfoByDatasetSources: async (sources: TLevelSources) => {
+      const { x, y, lat } = axes[level(sources).grid.dataset];
+      return {
+        shape: [3, y.length, x.length],
+        attrs: lat ? { coordinates: "lat lon" } : {},
+      };
+    },
     getDimensionNames: async () => ["time", "y", "x"],
     resolveVariablePath: (_variable: string, dimension: string) => dimension,
     getVariableInfo: async (source: TSource, name: string) => {
@@ -119,17 +126,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     getCRSInfo: async () => ({ attrs: { crs_wkt: CRS } }), // eslint-disable-line camelcase
     getDatasetSource: (sources: TLevelSources, variable: string) =>
       level(sources).datasources[variable],
-  },
-}));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: (sources: TLevelSources, variable: string) =>
-    level(sources).datasources[variable],
-  fetchDataVariable: async (_variable: string, sources: TLevelSources) => {
-    const { x, y, lat } = axes[level(sources).grid.dataset];
-    return {
-      shape: [3, y.length, x.length],
-      attrs: lat ? { coordinates: "lat lon" } : {},
-    };
   },
 }));
 vi.mock("@/lib/data/dimensionData.ts", () => ({

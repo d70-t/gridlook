@@ -7,10 +7,8 @@ import { useGridHistogram } from "./useGridHistogram.ts";
 import { useGridOverlays } from "./useGridOverlays.ts";
 import { useGridScene } from "./useGridScene.ts";
 
-import {
-  fetchDataVariable,
-  getVariableDatasource,
-} from "@/lib/data/variableData.ts";
+import { currentLevel } from "@/lib/data/levels.ts";
+import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { exportGridAsGeoTiffTexture } from "@/lib/layers/gridExport.ts";
 import { saveTexture } from "@/lib/layers/textureStore.ts";
 import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
@@ -279,12 +277,15 @@ export function useSharedGridLogic() {
   );
 
   async function getDataVar(myVarname: string, datasources: TSources) {
-    const myDatasource = getVariableDatasource(datasources, myVarname);
+    const myDatasource = currentLevel(datasources)?.datasources[myVarname];
     if (!myDatasource) {
       return undefined;
     }
     try {
-      return await fetchDataVariable(myVarname, datasources);
+      return await ZarrDataManager.getVariableInfoByDatasetSources(
+        datasources,
+        myVarname
+      );
     } catch (error) {
       logError(
         error,

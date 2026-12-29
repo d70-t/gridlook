@@ -84,6 +84,10 @@ vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
 }));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
+    getVariableInfoByDatasetSources: async (sources: TLevelSources) => {
+      const { latitude, longitude } = axes[level(sources).grid.dataset];
+      return { shape: [3, latitude.length, longitude.length], attrs: {} };
+    },
     getDimensionNames: async () => ["time", "latitude", "longitude"],
     resolveVariablePath: (_variable: string, dimension: string) => dimension,
     getVariableInfo: async (source: TSource, dimension: string) => ({
@@ -98,14 +102,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     }) => ({ data: axes[array.source.dataset][array.dimension].slice() }),
     getDatasetSource: (sources: TLevelSources, variable: string) =>
       level(sources).datasources[variable],
-  },
-}));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: (sources: TLevelSources, variable: string) =>
-    level(sources).datasources[variable],
-  fetchDataVariable: async (_variable: string, sources: TLevelSources) => {
-    const { latitude, longitude } = axes[level(sources).grid.dataset];
-    return { shape: [3, latitude.length, longitude.length], attrs: {} };
   },
 }));
 vi.mock("@/lib/data/dimensionData.ts", () => ({

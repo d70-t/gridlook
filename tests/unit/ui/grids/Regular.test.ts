@@ -50,6 +50,10 @@ vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
 }));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
+    getVariableInfoByDatasetSources: async () => ({
+      shape: [96, 2, 2],
+      attrs: { units: "Pa" },
+    }),
     getDimensionNames: async () =>
       grid.projected
         ? ["time", "y", "x"]
@@ -90,14 +94,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     getDatasetSource: (sources: TSources, variable: string) =>
       sources.levels[0].datasources[variable],
   },
-}));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: (sources: TSources, variable: string) =>
-    sources.levels[0].datasources[variable],
-  fetchDataVariable: async () => ({
-    shape: [96, 2, 2],
-    attrs: { units: "Pa" },
-  }),
 }));
 vi.mock("@/lib/data/dimensionData.ts", () => ({
   fetchDimensionDetails: async () => [],
