@@ -7,6 +7,8 @@ import type { TModelInfo } from "@/lib/types/GlobeTypes.ts";
 vi.mock("vue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("vue")>()),
   onBeforeMount: vi.fn(),
+  onBeforeUnmount: vi.fn(),
+  onUnmounted: vi.fn(),
   useSSRContext: () => ({}),
 }));
 vi.stubGlobal("localStorage", { getItem: () => null });
@@ -117,5 +119,56 @@ it("keeps the bounds when a level switch renames the variable", async () => {
     expect([store.userBoundsLow, store.userBoundsHigh]).toEqual([10, 20]);
   } finally {
     scope.stop();
+  }
+});
+
+it("keeps incomplete dimension edits out of the data selection", async () => {
+  const { default: DimensionControl } =
+    await import("@/ui/overlays/controls/DimensionControl.vue");
+  const store = useGlobeControlStore();
+  store.dimSlidersValues = [7];
+  store.setStreamlineLevelInfo({
+    dimensionName: "level",
+    values: [1000, 850, 700],
+  });
+  store.setStreamlineMagnitudeDisplayed(true);
+  store.setStreamlineLevelIndex(1);
+  store.varinfo = {
+    attrs: {},
+    bounds: { low: 0, high: 1 },
+    dimInfo: [],
+    dimRanges: [{ name: "time", minBound: 0, maxBound: 8759, startPos: 0 }],
+  };
+  const scope = effectScope();
+  vi.useFakeTimers();
+  try {
+    const { localSliders, localDisplayedMagnitudeLevel } = scope.run(() =>
+      DimensionControl.setup!(
+        {},
+        { expose: vi.fn(), attrs: {}, slots: {}, emit: vi.fn() }
+      )
+    ) as unknown as {
+      localSliders: { value: (number | "")[] };
+      localDisplayedMagnitudeLevel: { value: number | "" };
+    };
+    localSliders.value[0] = 12;
+    localDisplayedMagnitudeLevel.value = 2;
+    await nextTick();
+    for (const invalid of ["", -1, 2.5, 8760] as const) {
+      localSliders.value[0] = invalid;
+      localDisplayedMagnitudeLevel.value = invalid;
+      await vi.advanceTimersByTimeAsync(600);
+      expect(store.dimSlidersValues).toEqual([7]);
+      expect(store.streamlineLevelIndex).toBe(1);
+    }
+
+    localSliders.value[0] = 0;
+    localDisplayedMagnitudeLevel.value = 0;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(store.dimSlidersValues).toEqual([0]);
+    expect(store.streamlineLevelIndex).toBe(0);
+  } finally {
+    scope.stop();
+    vi.useRealTimers();
   }
 });
