@@ -1,8 +1,8 @@
 import { drawText as canvasTxtDrawText } from "canvas-txt";
-import type { Dayjs } from "dayjs";
 import * as THREE from "three";
 import type { Ref } from "vue";
 
+import { formatCoordinateValue, isTimeUnits } from "@/lib/data/timeHandling.ts";
 import type { TColorMap } from "@/lib/shaders/colormapShaders.ts";
 import { makeCompressedColormapLutMaterial } from "@/lib/shaders/gridShaders.ts";
 import {
@@ -333,15 +333,16 @@ export function useGridSnapshot(deps: UseGridSnapshotOptions) {
       if (!range.maxBound) {
         continue;
       }
-      const val = dimInfo.current;
-      const isObj = val && typeof val === "object";
-      const hasFormat = isObj && typeof (val as Dayjs).format === "function";
-      const valStr = hasFormat
-        ? (val as Dayjs).format("YYYY-MM-DD HH:mm")
-        : String(val);
+      const value = formatCoordinateValue(
+        dimInfo.current,
+        dimInfo.attrs,
+        "YYYY-MM-DD HH:mm"
+      );
       const units =
-        "units" in dimInfo && dimInfo.units ? ` ${dimInfo.units}` : "";
-      lines.push(`${range.name}: ${valStr}${units}`);
+        dimInfo.units && !isTimeUnits(dimInfo.attrs.units)
+          ? ` ${dimInfo.units}`
+          : "";
+      lines.push(`${range.name}: ${value}${units}`);
     }
     return { datasetTitle, lines };
   }

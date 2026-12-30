@@ -13,7 +13,7 @@ import DatetimePicker from "./DatetimePicker.vue";
 import { stopAnimation, useDimensionAnimation } from "./useTimeAnimation.ts";
 
 import { verticalCoordinateScore } from "@/lib/data/dimensionData.ts";
-import { decodeTime, isTimeUnits } from "@/lib/data/timeHandling.ts";
+import { formatCoordinateValue, isTimeUnits } from "@/lib/data/timeHandling.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
 const store = useGlobeControlStore();
@@ -259,16 +259,11 @@ function formatCurrentValue(index: number) {
     selectedIndex < dimInfo.values.length
       ? dimInfo.values[selectedIndex]
       : dimInfo.current;
-  if (!isTimeDimension(index)) {
-    return current;
-  }
-  if (typeof current === "object") {
-    return current.format("DD MMM YYYY • HH:mm:ss");
-  }
-  const numericCurrent = Number(current);
-  return Number.isFinite(numericCurrent)
-    ? decodeTime(numericCurrent, dimInfo.attrs).format("DD MMM YYYY • HH:mm:ss")
-    : "-";
+  return formatCoordinateValue(
+    current,
+    dimInfo.attrs,
+    "DD MMM YYYY • HH:mm:ss"
+  );
 }
 
 function capitalize(str: string): string {
@@ -430,7 +425,9 @@ function isLiveTime(index: number): boolean {
           </span>
           <div
             v-if="
-              varinfo.dimInfo[index]?.longName || varinfo.dimInfo[index]?.units
+              !isTimeDimension(index) &&
+              (varinfo.dimInfo[index]?.longName ||
+                varinfo.dimInfo[index]?.units)
             "
             class="has-text-right"
           >

@@ -16,9 +16,13 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   },
 }));
 
-it.each(["months", "days since 2000-01-01"])(
-  "reads the time axis once for different selections with units %s",
-  async (units) => {
+it.each([
+  ["time", "months"],
+  ["time", "days since 2000-01-01"],
+  ["time_counter", "seconds since 1870-01-01 00:00:00"],
+])(
+  "reads %s once and keeps raw selections with units %s",
+  async (name, units) => {
     vi.clearAllMocks();
     vi.mocked(ZarrDataManager.getVariableDataFromArray).mockResolvedValue({
       data: new Int16Array([1, 2, 3]),
@@ -44,24 +48,19 @@ it.each(["months", "days since 2000-01-01"])(
       fetchDimensionDetails(
         "tem",
         datasources,
-        [{ name: "time", startPos: 0, minBound: 0, maxBound: 2 }],
+        [{ name, startPos: 0, minBound: 0, maxBound: 2 }],
         [index]
       );
     const [[first], [second]] = await Promise.all([select(0), select(1)]);
 
     expect(ZarrDataManager.getVariableInfo).toHaveBeenCalledTimes(1);
     expect(ZarrDataManager.getVariableInfo).toHaveBeenCalledWith(
-      source,
-      "time",
+      name === "time" ? source : datasources.levels[0].datasources.tem,
+      name,
       ZARR_FORMAT.V2
     );
     expect(ZarrDataManager.getVariableDataFromArray).toHaveBeenCalledTimes(1);
-    if (units === "months") {
-      expect(first).toMatchObject({ current: 1, units });
-      expect(second).toMatchObject({ current: 2, units });
-    } else {
-      expect(Number(first.current)).toBe(Date.UTC(2000, 0, 2));
-      expect(Number(second.current)).toBe(Date.UTC(2000, 0, 3));
-    }
+    expect(first).toMatchObject({ current: 1, units });
+    expect(second).toMatchObject({ current: 2, units });
   }
 );

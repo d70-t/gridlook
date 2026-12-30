@@ -1,6 +1,6 @@
 import * as zarr from "zarrita";
 
-import { decodeTime, isTimeUnits } from "@/lib/data/timeHandling.ts";
+import { formatCoordinateValue, isTimeUnits } from "@/lib/data/timeHandling.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import type { TDatasetSource, TZarrFormat } from "@/lib/types/GlobeTypes.ts";
 
@@ -14,11 +14,7 @@ function formatSampleValue(
 ): string {
   if (typeof value === "number" || typeof value === "bigint") {
     if (isTimeUnits(attrs.units)) {
-      try {
-        return decodeTime(value, attrs).format("YYYY-MM-DD HH:mm:ss");
-      } catch {
-        return String(value);
-      }
+      return formatCoordinateValue(value, attrs, "YYYY-MM-DD HH:mm:ss");
     }
     // a float32 read into a double shows digits it never stored
     if (typeof value === "number" && dtype === "float32") {

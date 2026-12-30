@@ -1,7 +1,6 @@
 import * as zarr from "zarrita";
 
 import { currentLevel } from "./levels.ts";
-import { decodeTime, isTimeUnits } from "./timeHandling.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
 
 import type {
@@ -121,13 +120,7 @@ export async function fetchDimensionDetails(
           currentVariable,
           dim.name
         );
-        const { values, attrs } = info;
-        const current = values[dimSlidersValues[i] as number];
-        // Without "<unit> since <date>" (e.g. "months") time is a plain axis.
-        if (dim.name === "time" && isTimeUnits(attrs.units)) {
-          return { values, attrs, current: decodeTime(current, attrs) };
-        }
-        return { ...info, current };
+        return { ...info, current: info.values[dimSlidersValues[i] as number] };
       } catch {
         return {};
       }

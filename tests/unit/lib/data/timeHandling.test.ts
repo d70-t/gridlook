@@ -5,6 +5,7 @@ import { it } from "vitest";
 import {
   decodeTime,
   findTimeIndex,
+  formatCoordinateValue,
   isTimeCoordinate,
 } from "@/lib/data/timeHandling.ts";
 
@@ -195,4 +196,19 @@ it("preserves nanosecond floor comparisons and millisecond display precision", (
     decodeTime(900000, attrs).toISOString(),
     "2000-01-01T00:00:00.000Z"
   );
+});
+
+it("formats absolute times by units and leaves plain coordinates unchanged", () => {
+  const attrs = { units: "seconds since 1870-01-01 00:00:00" };
+  const format = "YYYY-MM-DD HH:mm";
+  assert.equal(
+    formatCoordinateValue(43200n, attrs, format),
+    "1870-01-01 12:00"
+  );
+  assert.equal(formatCoordinateValue("43200", attrs, "HH:mm:ss"), "12:00:00");
+  assert.equal(formatCoordinateValue(NaN, attrs, format), "-");
+  assert.equal(formatCoordinateValue(undefined, attrs, format), "-");
+  assert.equal(formatCoordinateValue(undefined, {}, format), "-");
+  assert.equal(formatCoordinateValue(2, { units: "months" }, format), "2");
+  assert.equal(formatCoordinateValue("control", {}, format), "control");
 });

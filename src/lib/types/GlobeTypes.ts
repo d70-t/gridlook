@@ -1,4 +1,3 @@
-import type { Dayjs } from "dayjs";
 import type { IndexingScheme, EllipsoidInput } from "healpix-geo";
 import * as zarr from "zarrita";
 
@@ -33,7 +32,7 @@ export type TDimensionRange = {
 export type TDimInfo =
   | EmptyObj
   | {
-      current: Dayjs | number | bigint | string;
+      current: number | bigint | string;
       values: ArrayLike<number | bigint | string>;
       units?: string;
       attrs: zarr.Attributes;

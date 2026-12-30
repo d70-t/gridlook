@@ -227,3 +227,18 @@ export function decodeTime(
   }
   return ref.add(numericValue, interval as dayjs.ManipulateType);
 }
+
+export function formatCoordinateValue(
+  value: number | bigint | string | undefined,
+  attrs: zarr.Attributes,
+  dateFormat: string
+) {
+  if (value === undefined) {
+    return "-";
+  }
+  if (!isTimeUnits(attrs.units)) {
+    return String(value);
+  }
+  const date = decodeTime(value, attrs);
+  return date.isValid() ? date.format(dateFormat) : "-";
+}
