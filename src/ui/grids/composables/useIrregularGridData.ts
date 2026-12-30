@@ -110,7 +110,7 @@ export function useIrregularGridData(options: TOptions) {
     if (!isCurrent()) {
       return;
     }
-    const dimInfo = await getDimensionValues(info.dimRanges, context.indices);
+    const dimInfo = await getDimensionValues(info.dimRanges);
     if (!isCurrent()) {
       return;
     }

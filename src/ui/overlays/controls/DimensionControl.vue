@@ -248,19 +248,13 @@ function onDatetimeIndexUpdate(dimensionIndex: number, index: number) {
 
 function formatCurrentValue(index: number) {
   const dimInfo = varinfo.value?.dimInfo[index];
-  if (!dimInfo || !("current" in dimInfo)) {
-    return "-";
-  }
   const selectedIndex =
     localSliders.value[index] ?? dimSlidersValues.value[index];
-  const current =
-    typeof selectedIndex === "number" &&
-    selectedIndex >= 0 &&
-    selectedIndex < dimInfo.values.length
-      ? dimInfo.values[selectedIndex]
-      : dimInfo.current;
+  if (!dimInfo?.values || typeof selectedIndex !== "number") {
+    return "-";
+  }
   return formatCoordinateValue(
-    current,
+    dimInfo.values[selectedIndex],
     dimInfo.attrs,
     "DD MMM YYYY • HH:mm:ss"
   );

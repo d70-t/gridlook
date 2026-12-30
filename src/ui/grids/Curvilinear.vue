@@ -853,7 +853,7 @@ async function fetchAndRenderData(datavar: TDataVar, isCurrent: () => boolean) {
   if (!isCurrent()) {
     return;
   }
-  const dimInfo = await getDimensionValues(dimensionRanges, indices);
+  const dimInfo = await getDimensionValues(dimensionRanges);
   const scalarInfo = {
     attrs: datavar.attrs,
     dimInfo,

@@ -9,7 +9,7 @@ import type {
   TZarrFormat,
   TDimensionRange,
   TDimInfo,
-  TDimensionSelection,
+  TCoordinateInfo,
   TSources,
 } from "@/lib/types/GlobeTypes.ts";
 
@@ -38,13 +38,6 @@ export function verticalCoordinateScore(
     ? 70
     : 0;
 }
-
-export type TCoordinateInfo = {
-  values: ArrayLike<number | bigint | string>;
-  attrs: zarr.Attributes;
-  units?: string;
-  longName?: string;
-};
 
 async function readCoordinate(
   source: TDatasetSource,
@@ -106,24 +99,15 @@ export async function loadCoordinateInfo(
 export async function fetchDimensionDetails(
   currentVariable: string,
   datasources: TSources,
-  dimensionRanges: TDimensionRange[],
-  dimSlidersValues: TDimensionSelection
+  dimensionRanges: TDimensionRange[]
 ): Promise<TDimInfo[]> {
   return Promise.all(
-    dimensionRanges.map(async (dim, i): Promise<TDimInfo> => {
-      if (!dim?.name) {
-        return {};
-      }
-      try {
-        const info = await loadCoordinateInfo(
-          datasources,
-          currentVariable,
-          dim.name
-        );
-        return { ...info, current: info.values[dimSlidersValues[i] as number] };
-      } catch {
-        return {};
-      }
-    })
+    dimensionRanges.map((dim) =>
+      dim?.name
+        ? loadCoordinateInfo(datasources, currentVariable, dim.name).catch(
+            () => ({})
+          )
+        : {}
+    )
   );
 }

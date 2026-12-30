@@ -29,15 +29,14 @@ export type TDimensionRange = {
   maxBound: number;
 } | null;
 
-export type TDimInfo =
-  | EmptyObj
-  | {
-      current: number | bigint | string;
-      values: ArrayLike<number | bigint | string>;
-      units?: string;
-      attrs: zarr.Attributes;
-      longName?: string;
-    };
+export type TCoordinateInfo = {
+  values: ArrayLike<number | bigint | string>;
+  attrs: zarr.Attributes;
+  units?: string;
+  longName?: string;
+};
+
+export type TDimInfo = EmptyObj | TCoordinateInfo;
 
 export type TVarInfo = {
   dimInfo: TDimInfo[];

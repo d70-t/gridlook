@@ -1329,7 +1329,7 @@ async function fetchAndRenderData(
   if (!isCurrent()) {
     return;
   }
-  const dimInfo = await getDimensionValues(dimensionRanges, indices);
+  const dimInfo = await getDimensionValues(dimensionRanges);
 
   const scalarInfo = {
     attrs: datavar.attrs,

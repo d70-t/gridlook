@@ -38,10 +38,8 @@ export function useGridVariable(getSources: () => TSources) {
         store.varinfo?.dimRanges
       ),
 
-    getDimensionValues: (
-      ranges: TDimensionRange[],
-      indices: TDimensionSelection
-    ) => fetchDimensionDetails(getVarname(), getSources(), ranges, indices),
+    getDimensionValues: (ranges: TDimensionRange[]) =>
+      fetchDimensionDetails(getVarname(), getSources(), ranges),
 
     fetchVariableData: (
       selection: TDimensionSelection,

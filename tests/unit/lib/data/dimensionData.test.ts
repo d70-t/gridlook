@@ -21,7 +21,7 @@ it.each([
   ["time", "days since 2000-01-01"],
   ["time_counter", "seconds since 1870-01-01 00:00:00"],
 ])(
-  "reads %s once and keeps raw selections with units %s",
+  "shares a single read of %s with units %s across concurrent requests",
   async (name, units) => {
     vi.clearAllMocks();
     vi.mocked(ZarrDataManager.getVariableDataFromArray).mockResolvedValue({
@@ -44,14 +44,11 @@ it.each([
       ],
     } satisfies TSources;
 
-    const select = (index: number) =>
-      fetchDimensionDetails(
-        "tem",
-        datasources,
-        [{ name, startPos: 0, minBound: 0, maxBound: 2 }],
-        [index]
-      );
-    const [[first], [second]] = await Promise.all([select(0), select(1)]);
+    const load = () =>
+      fetchDimensionDetails("tem", datasources, [
+        { name, startPos: 0, minBound: 0, maxBound: 2 },
+      ]);
+    const [[first], [second]] = await Promise.all([load(), load()]);
 
     expect(ZarrDataManager.getVariableInfo).toHaveBeenCalledTimes(1);
     expect(ZarrDataManager.getVariableInfo).toHaveBeenCalledWith(
@@ -60,7 +57,7 @@ it.each([
       ZARR_FORMAT.V2
     );
     expect(ZarrDataManager.getVariableDataFromArray).toHaveBeenCalledTimes(1);
-    expect(first).toMatchObject({ current: 1, units });
-    expect(second).toMatchObject({ current: 2, units });
+    expect(first).toMatchObject({ values: new Int16Array([1, 2, 3]), units });
+    expect(second).toBe(first);
   }
 );

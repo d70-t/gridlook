@@ -327,14 +327,12 @@ export function useGridSnapshot(deps: UseGridSnapshotOptions) {
     for (let i = 0; i < vi.dimRanges.length; i++) {
       const range = vi.dimRanges[i];
       const dimInfo = vi.dimInfo[i];
-      if (!range || !dimInfo || !("current" in dimInfo)) {
-        continue;
-      }
-      if (!range.maxBound) {
+      const index = store.dimSlidersDisplay[i];
+      if (!range?.maxBound || !dimInfo?.values || typeof index !== "number") {
         continue;
       }
       const value = formatCoordinateValue(
-        dimInfo.current,
+        dimInfo.values[index],
         dimInfo.attrs,
         "YYYY-MM-DD HH:mm"
       );

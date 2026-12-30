@@ -3,7 +3,6 @@ import { currentLevel } from "./levels.ts";
 import {
   loadCoordinateInfo,
   verticalCoordinateScore,
-  type TCoordinateInfo,
 } from "@/lib/data/dimensionData.ts";
 import { isTimeCoordinate } from "@/lib/data/timeHandling.ts";
 import {
@@ -15,6 +14,7 @@ import { resolveVectorMagnitude } from "@/lib/data/vectorMagnitude.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
 import type {
+  TCoordinateInfo,
   TDataVar,
   TDimensionSelection,
   TSources,
