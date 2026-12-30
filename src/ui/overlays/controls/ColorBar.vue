@@ -2,16 +2,15 @@
 import { useResizeObserver } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import * as THREE from "three";
-import {
-  ref,
-  computed,
-  onMounted,
-  watch,
-  onBeforeUnmount,
-  nextTick,
-} from "vue";
+import { ref, computed, onMounted, watch, onBeforeUnmount } from "vue";
 
-import { computeBinTooltip, type BinTooltip } from "./colorbarUtils.ts";
+import {
+  histogramHover,
+  selectionPointerDown,
+  type THistogramTooltip,
+  type TSelectionBounds,
+} from "./colorbarUtils.ts";
+import HistogramTooltip from "./HistogramTooltip.vue";
 
 import {
   availableColormaps,
@@ -22,19 +21,18 @@ import { useGlobeControlStore } from "@/store/store.ts";
 import RangeSlider from "@/ui/common/RangeSlider.vue";
 import DistributionPlot from "@/ui/overlays/controls/DistributionPlot.vue";
 import { formatValue } from "@/utils/formatValue.ts";
+import { clamp } from "@/utils/math.ts";
 
 const props = withDefaults(
-  defineProps<{
-    colormap?: TColorMap;
-    invertColormap?: boolean;
-    posterizeLevels?: number;
-    boundsLow?: number;
-    boundsHigh?: number;
-    dataBoundsLow?: number;
-    dataBoundsHigh?: number;
-    fullHistogram?: number[];
-    histogram?: number[];
-  }>(),
+  defineProps<
+    TSelectionBounds & {
+      colormap?: TColorMap;
+      invertColormap?: boolean;
+      posterizeLevels?: number;
+      fullHistogram?: number[];
+      histogram?: number[];
+    }
+  >(),
   {
     colormap: "turbo",
     invertColormap: false,
@@ -63,10 +61,7 @@ const sliderRef = ref<InstanceType<typeof RangeSlider>>();
 const widgetWidth = ref(0);
 const hoveredSelBin = ref<number | null>(null);
 
-const tooltipRef = ref<HTMLElement | null>(null);
-const tooltipX = ref(0);
-const tooltipY = ref(0);
-const tooltipData = ref<BinTooltip | null>(null);
+const tooltipData = ref<THistogramTooltip | null>(null);
 
 // Three.js state
 let scene: THREE.Scene | undefined;
@@ -95,10 +90,7 @@ const selLowFraction = computed(() => {
   ) {
     return 0;
   }
-  return Math.max(
-    0,
-    Math.min(1, (props.boundsLow - props.dataBoundsLow) / dataRange.value)
-  );
+  return clamp((props.boundsLow - props.dataBoundsLow) / dataRange.value, 0, 1);
 });
 
 const selHighFraction = computed(() => {
@@ -109,9 +101,10 @@ const selHighFraction = computed(() => {
   ) {
     return 1;
   }
-  return Math.max(
+  return clamp(
+    (props.boundsHigh - props.dataBoundsLow) / dataRange.value,
     0,
-    Math.min(1, (props.boundsHigh - props.dataBoundsLow) / dataRange.value)
+    1
   );
 });
 
@@ -226,11 +219,6 @@ const highLabelStyle = computed(() => {
   };
 });
 
-const tooltipStyle = computed(() => ({
-  left: `${tooltipX.value}px`,
-  top: `${tooltipY.value}px`,
-}));
-
 const hoveredValueFraction = computed(() => {
   const value = hoveredGridPoint.value?.value;
   if (
@@ -242,10 +230,7 @@ const hoveredValueFraction = computed(() => {
   ) {
     return null;
   }
-  return Math.max(
-    0,
-    Math.min(1, (value - props.dataBoundsLow) / dataRange.value)
-  );
+  return clamp((value - props.dataBoundsLow) / dataRange.value, 0, 1);
 });
 
 const hoveredValueLabel = computed(() => {
@@ -286,40 +271,17 @@ const hoveredValueStyle = computed(() => {
   };
 });
 
-// After tooltip content changes, nudge X/Y so it stays within the viewport.
-watch(tooltipData, async (newVal) => {
-  if (!newVal) {
-    return;
-  }
-  await nextTick();
-  const el = tooltipRef.value;
-  if (!el) {
-    return;
-  }
-  const r = el.getBoundingClientRect();
-  if (r.right > window.innerWidth - 4) {
-    tooltipX.value -= r.right - (window.innerWidth - 4);
-  }
-  if (r.left < 4) {
-    tooltipX.value += 4 - r.left;
-  }
-  if (r.top < 4) {
-    // Flip below the target point
-    tooltipY.value += r.height + 8;
-  }
-});
-
 // ---------------------------------------------------------------------------
 // Canvas pan delegation (pointer events forwarded to RangeSlider)
 // ---------------------------------------------------------------------------
 
-function onDistributionPanStart(event: PointerEvent, element: HTMLElement) {
+function onPanStart(event: PointerEvent, element: HTMLElement) {
   hoveredSelBin.value = null;
   tooltipData.value = null;
   sliderRef.value?.beginPan(event, element);
 }
 
-function onDistributionHandleDragStart(
+function onHandleDragStart(
   event: PointerEvent,
   element: HTMLElement,
   which: "low" | "high",
@@ -334,43 +296,25 @@ function onDistributionHandleDragStart(
 }
 
 function onGradientPointerDown(event: PointerEvent) {
-  if (
-    props.dataBoundsLow === undefined ||
-    props.dataBoundsHigh === undefined ||
-    props.boundsLow === undefined ||
-    props.boundsHigh === undefined ||
-    dataRange.value <= 0
-  ) {
+  const canvas = event.currentTarget as HTMLElement;
+  const press = selectionPointerDown(
+    event.clientX,
+    canvas.getBoundingClientRect(),
+    props,
+    {
+      low: selLowFraction.value,
+      high: selHighFraction.value,
+    }
+  );
+  if (!press) {
     return;
   }
-
-  const canvas = event.currentTarget as HTMLElement;
-  const rect = canvas.getBoundingClientRect();
-  const fraction = (event.clientX - rect.left) / rect.width;
-  const lo = selLowFraction.value;
-  const hi = selHighFraction.value;
-  const value = props.dataBoundsLow + fraction * dataRange.value;
-
-  if (fraction < lo) {
+  if (press.handle) {
     hoveredSelBin.value = null;
     tooltipData.value = null;
-    emit(
-      "update:boundsLow",
-      Math.max(props.dataBoundsLow, Math.min(props.boundsHigh, value))
-    );
-    sliderRef.value?.beginDrag("low", event, canvas);
-  } else if (fraction > hi) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    emit(
-      "update:boundsHigh",
-      Math.min(props.dataBoundsHigh, Math.max(props.boundsLow, value))
-    );
-    sliderRef.value?.beginDrag("high", event, canvas);
+    onHandleDragStart(event, canvas, press.handle, press.value);
   } else if (isPannable.value) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    sliderRef.value?.beginPan(event, canvas);
+    onPanStart(event, canvas);
   }
 }
 
@@ -573,45 +517,25 @@ function onSelHistHover(event: MouseEvent) {
   }
 
   const rect = selHistCanvasRef.value.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const numBins = props.histogram.length;
-  const pixelStart = selLowFraction.value * rect.width;
-  const pixelEnd = selHighFraction.value * rect.width;
-  const selWidth = pixelEnd - pixelStart;
-
-  if (selWidth <= 0 || x < pixelStart || x > pixelEnd) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    return;
-  }
-
-  const equalBounds = props.boundsLow === props.boundsHigh;
-  const binIndex = equalBounds
-    ? Math.floor(numBins / 2)
-    : Math.floor(((x - pixelStart) / selWidth) * numBins);
-  if (binIndex < 0 || binIndex >= numBins) {
-    hoveredSelBin.value = null;
-    tooltipData.value = null;
-    return;
-  }
-
-  if (hoveredSelBin.value !== binIndex) {
-    hoveredSelBin.value = binIndex;
-    drawSelectionHistogram();
-  }
-
-  const binCenterX =
-    rect.left +
-    pixelStart +
-    (equalBounds ? 0.5 : (binIndex + 0.5) / numBins) * selWidth;
-  tooltipX.value = binCenterX;
-  tooltipY.value = rect.top - 4;
-  tooltipData.value = computeBinTooltip(
-    binIndex,
+  const start = selLowFraction.value * rect.width;
+  const tooltip = histogramHover(
+    event.clientX,
+    rect.left + start,
+    selHighFraction.value * rect.width - start,
+    rect.top,
     props.histogram,
     props.boundsLow,
     props.boundsHigh
   );
+  tooltipData.value = tooltip;
+  if (!tooltip) {
+    hoveredSelBin.value = null;
+    return;
+  }
+  if (hoveredSelBin.value !== tooltip.index) {
+    hoveredSelBin.value = tooltip.index;
+    drawSelectionHistogram();
+  }
 }
 
 function onSelHistLeave() {
@@ -683,8 +607,8 @@ onBeforeUnmount(() => {
       :bounds-high="props.boundsHigh"
       :loading="loading"
       :is-pannable="isPannable"
-      @pan-start="onDistributionPanStart"
-      @handle-drag-start="onDistributionHandleDragStart"
+      @pan-start="onPanStart"
+      @handle-drag-start="onHandleDragStart"
       @pointer-move="(e) => sliderRef?.onMove(e)"
       @pointer-end="() => sliderRef?.onEnd()"
     />
@@ -732,34 +656,20 @@ onBeforeUnmount(() => {
 
     <!-- Value labels -->
     <div class="label-section">
-      <span class="value-label" :style="lowLabelStyle">{{ lowLabel }}</span>
+      <span class="histogram-label" :style="lowLabelStyle">{{ lowLabel }}</span>
       <span
         v-for="(mid, idx) in midLabelsArray"
         :key="idx"
-        class="value-label mid-label"
+        class="histogram-label mid-label"
         :style="{ left: mid.fraction * 100 + '%' }"
         >{{ mid.text }}</span
       >
-      <span class="value-label" :style="highLabelStyle">{{ highLabel }}</span>
+      <span class="histogram-label" :style="highLabelStyle">{{
+        highLabel
+      }}</span>
     </div>
 
-    <!-- Tooltip -->
-    <div
-      v-if="tooltipData"
-      ref="tooltipRef"
-      class="colorbar-tooltip box"
-      :style="tooltipStyle"
-    >
-      <div class="tt-row">
-        <span class="tt-label">Range</span> {{ tooltipData.range }}
-      </div>
-      <div class="tt-row has-text-weight-semibold">
-        <span class="tt-label">Frequency</span> {{ tooltipData.frequency }}
-      </div>
-      <div v-if="tooltipData.beyond" class="tt-row tt-beyond mt-1 is-italic">
-        ⚠ {{ tooltipData.beyond }}
-      </div>
-    </div>
+    <HistogramTooltip v-if="tooltipData" :tooltip="tooltipData" />
   </div>
 </template>
 
@@ -843,43 +753,7 @@ onBeforeUnmount(() => {
   margin-top: 2px;
 }
 
-.value-label {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  font-size: 0.72rem;
-  font-family: ui-monospace, "SF Mono", monospace;
-  font-variant-numeric: tabular-nums;
-  color: var(--bulma-text, #363636);
-  white-space: nowrap;
-  pointer-events: none;
-  line-height: 1;
-}
-
 .mid-label {
   color: var(--bulma-grey);
-}
-
-.colorbar-tooltip {
-  position: fixed;
-  pointer-events: none;
-  z-index: 1000;
-  /* override Bulma box's default 1.25rem padding */
-  padding: 5px 10px;
-  font-size: 13px;
-  transform: translate(-50%, -100%);
-  white-space: nowrap;
-  line-height: 1.5;
-}
-
-.tt-beyond {
-  font-size: 10px;
-  opacity: 0.7;
-}
-
-.tt-label {
-  opacity: 0.6;
-  font-weight: 400;
-  margin-right: 2px;
 }
 </style>

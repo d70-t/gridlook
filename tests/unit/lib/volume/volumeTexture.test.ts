@@ -216,6 +216,28 @@ describe("buildVolumeTexture", () => {
     expect(progress).toContainEqual([sourceCellCount * 2, 32]);
   });
 
+  it("uses the finite neighbour or zero for missing samples on both vertical axes", () => {
+    const primary = new Float32Array(24).fill(1);
+    const secondary = new Float32Array(24).fill(1);
+    secondary[0] = NaN;
+    secondary[13] = Infinity;
+    secondary[2] = secondary[14] = NaN;
+    const heights = new Float32Array(24).fill(100, 0, 12);
+
+    for (const axis of [undefined, heights]) {
+      const { data } = buildVolumeTexture({
+        nside: 1,
+        sourceLevelCount: 2,
+        sourceCellCount: 12,
+        values: [primary, secondary],
+        heights: axis,
+        dimensions: { width: 3, height: 1, depth: 3, byteLength: 18 },
+      });
+      // Secondary channel at the midpoint of each column.
+      expect([data[3], data[9], data[15]]).toEqual([255, 255, 0]);
+    }
+  });
+
   it("packs two fields into an RG8 texture", () => {
     const sourceCellCount = 12;
     const water = new Float32Array(sourceCellCount * 2).fill(1);

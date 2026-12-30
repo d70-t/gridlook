@@ -5,6 +5,7 @@ import { computed, watch } from "vue";
 import PopupDialog from "./PopupDialog.vue";
 
 import type { TModelInfo } from "@/lib/types/GlobeTypes.ts";
+import { MAX_VOLUME_CHANNEL_COUNT } from "@/lib/volume/volumeGrid.ts";
 import {
   DEFAULT_VOLUME_COLOR,
   getVolumeVariablesForGroup,
@@ -13,6 +14,7 @@ import {
   volumeVariablesAreCompatible,
 } from "@/lib/volume/volumeVariables.ts";
 import { LAYER_OPACITY, useGlobeControlStore } from "@/store/store.ts";
+import { getVariableBasename } from "@/utils/variableName.ts";
 
 const props = defineProps<{ modelInfo?: TModelInfo }>();
 
@@ -128,7 +130,7 @@ function addSelection() {
     volumeSelections.value[0]?.variable
   ).filter((name) => !used.has(name));
   const variable = preferredVolumeVariable(available);
-  if (!variable || volumeSelections.value.length >= 4) {
+  if (!variable || volumeSelections.value.length >= MAX_VOLUME_CHANNEL_COUNT) {
     return;
   }
   store.setVolumeSelections([
@@ -153,7 +155,7 @@ function removeSelection(index: number) {
 }
 
 const canAdd = computed(() => {
-  if (volumeSelections.value.length >= 4) {
+  if (volumeSelections.value.length >= MAX_VOLUME_CHANNEL_COUNT) {
     return false;
   }
   const used = new Set(
@@ -165,7 +167,7 @@ const canAdd = computed(() => {
 });
 
 function label(name: string) {
-  const basename = name.slice(name.lastIndexOf("/") + 1);
+  const basename = getVariableBasename(name);
   const source = props.modelInfo?.vars[name];
   const description = source?.attrs?.long_name ?? source?.attrs?.standard_name;
   return description ? `${basename} - ${description}` : basename;
@@ -298,25 +300,6 @@ function label(name: string) {
 .layer-opacity-control {
   display: block;
   min-width: 11rem;
-}
-
-.layer-opacity-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.layer-opacity {
-  width: 100%;
-}
-
-.layer-opacity-value {
-  min-width: 2.5rem;
-  justify-content: center;
 }
 
 @media (max-width: 480px) {

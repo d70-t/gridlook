@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { effectScope, reactive, watch } from "vue";
 
+import type { StreamlineParticleLayer as TParticleLayer } from "@/lib/layers/streamlineParticles.ts";
 import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
 
 type TSource = { dataset: string };
@@ -90,9 +91,10 @@ vi.mock("@/ui/grids/composables/useGridScene.ts", async () => {
   };
 });
 vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
-  getLayerRenderOrder: () => 0,
   useGridOverlays: () => ({
     updateTextureLayers: vi.fn(),
+    updateBasemap: vi.fn(),
+    updateGeoJsonLayers: vi.fn(),
   }),
 }));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
@@ -110,11 +112,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     getDggsMetadata: async () => null,
     getDatasetSource: source,
   },
-}));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: source,
-  fetchDataVariable: async (_variable: string, sources: TLevelSources) =>
-    describeArray(source(sources), "t"),
 }));
 vi.mock("@/lib/data/dimensionData.ts", () => ({
   fetchDimensionDetails: async () => [],
@@ -191,6 +188,8 @@ vi.mock("@/lib/grids/healpixWorkerClient.ts", async () => {
 const { createPinia, setActivePinia } = await import("pinia");
 const { DEFAULT_MAX_VIEW_CELLS } = await import("@/lib/data/levels.ts");
 const { RGB_SOURCES } = await import("@/lib/data/rgbComposite.ts");
+const { StreamlineParticleLayer } =
+  await import("@/lib/layers/streamlineParticles.ts");
 const { useGlobeControlStore } = await import("@/store/store.ts");
 const { default: Healpix } = await import("@/ui/grids/Healpix.vue");
 
@@ -478,3 +477,50 @@ it("keeps the window of a view too large for the budget while the camera stays n
   }
   scope.stop();
 }, 30_000);
+
+/** Capture the vector field that streamlines are drawn from. */
+function captureField() {
+  return vi.spyOn(StreamlineParticleLayer, "create").mockImplementation(
+    async () =>
+      ({
+        object: new THREE.Object3D(),
+        dispose: vi.fn(),
+        updateProjection: vi.fn(),
+        setRenderOrder: vi.fn(),
+        setOpacity: vi.fn(),
+      }) as unknown as TParticleLayer
+  );
+}
+
+it.each([false, true])(
+  "draws streamlines from the cells of a whole level (sparse: %s)",
+  async (sparse) => {
+    const create = captureField();
+    const shown = cellAt(3, 11, 5);
+    stored.fine = { level: 9 };
+    stored.coarse = {
+      level: 3,
+      // the 64 cells of one face
+      cells: sparse
+        ? Array.from({ length: 64 }, (_, i) => shown - (shown % 64) + i)
+        : undefined,
+    };
+    const { store, sources, scope } = await mount(11, 5);
+    const { grid } = sources.levels[1];
+    Object.assign(sources.levels[1].datasources, { u: grid, v: grid });
+    sources.selectedLevel = 1;
+    await wait(150);
+    store.setStreamlineLayerEnabled(true);
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    const field = create.mock.lastCall![0];
+    expect(field.sample(11, 5)).toMatchObject({
+      u: -(shown + 1),
+      v: -(shown + 1),
+    });
+    if (sparse) {
+      expect(field.sample(-41, 171)).toBeUndefined();
+    }
+    scope.stop();
+    create.mockRestore();
+  }
+);

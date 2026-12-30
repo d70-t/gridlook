@@ -13,7 +13,7 @@ import DatetimePicker from "./DatetimePicker.vue";
 import { stopAnimation, useDimensionAnimation } from "./useTimeAnimation.ts";
 
 import { verticalCoordinateScore } from "@/lib/data/dimensionData.ts";
-import { decodeTime, isTimeUnits } from "@/lib/data/timeHandling.ts";
+import { formatCoordinateValue, isTimeUnits } from "@/lib/data/timeHandling.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 
 const store = useGlobeControlStore();
@@ -28,9 +28,11 @@ const {
   streamlineMagnitudeDisplayed,
 } = storeToRefs(store);
 
-// Local copies for debounced updates (excluding time dimension)
-const localSliders = ref<(number | null)[]>([]);
-const localDisplayedMagnitudeLevel = ref(streamlineLevelIndex.value);
+// v-model.number returns "" while the index field is empty.
+const localSliders = ref<(number | "" | null)[]>([]);
+const localDisplayedMagnitudeLevel = ref<number | "">(
+  streamlineLevelIndex.value
+);
 const MAGNITUDE_LEVEL_UPDATE = "magnitude-level";
 const pendingUpdates = new Map<
   number | typeof MAGNITUDE_LEVEL_UPDATE,
@@ -145,13 +147,19 @@ function displayedMagnitudeLevelName() {
   return displayedMagnitudeLevelInfo.value?.dimensionName ?? "Level";
 }
 
-function displayedMagnitudeLevelValue() {
-  return (
-    displayedMagnitudeLevelInfo.value?.values[
-      localDisplayedMagnitudeLevel.value
-    ] ?? "-"
-  );
-}
+const selectedMagnitudeLevel = computed({
+  get() {
+    const level = localDisplayedMagnitudeLevel.value;
+    const info = displayedMagnitudeLevelInfo.value;
+    return info && isValidIndex(level, 0, info.values.length - 1)
+      ? level
+      : streamlineLevelIndex.value;
+  },
+  set(level: number) {
+    localDisplayedMagnitudeLevel.value = level;
+  },
+});
+
 const hasValidDimensions = computed(() => {
   return (
     varinfo.value &&
@@ -197,22 +205,42 @@ watch(
   }
 );
 
+function isValidIndex(
+  value: number | "" | null,
+  min: number,
+  max: number
+): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
+}
+
+function getSelectedIndex(index: number) {
+  const value = localSliders.value[index];
+  const range = varinfo.value?.dimRanges[index];
+  return range && isValidIndex(value, range.minBound, range.maxBound)
+    ? value
+    : dimSlidersValues.value[index];
+}
+
 // Watch for local changes and update store with debouncing
 watch(
   localSliders,
   (newValues) => {
-    newValues.forEach((value, index) => {
-      if (
-        value !== null &&
-        value !== undefined &&
-        value !== dimSlidersValues.value[index]
-      ) {
-        scheduleUpdate(index, () => {
-          if (dimSlidersValues.value[index] !== undefined) {
-            dimSlidersValues.value[index] = value;
-          }
-        });
+    newValues.forEach((_, index) => {
+      const value = getSelectedIndex(index);
+      if (value === dimSlidersValues.value[index]) {
+        cancelPendingUpdate(index);
+        return;
       }
+      scheduleUpdate(index, () => {
+        if (dimSlidersValues.value[index] !== undefined) {
+          dimSlidersValues.value[index] = value;
+        }
+      });
     });
   },
   { deep: true }
@@ -227,8 +255,9 @@ watch(
   { immediate: true }
 );
 
-watch(localDisplayedMagnitudeLevel, (index) => {
+watch(selectedMagnitudeLevel, (index) => {
   if (index === streamlineLevelIndex.value) {
+    cancelPendingUpdate(MAGNITUDE_LEVEL_UPDATE);
     return;
   }
   scheduleUpdate(MAGNITUDE_LEVEL_UPDATE, () => {
@@ -248,27 +277,15 @@ function onDatetimeIndexUpdate(dimensionIndex: number, index: number) {
 
 function formatCurrentValue(index: number) {
   const dimInfo = varinfo.value?.dimInfo[index];
-  if (!dimInfo || !("current" in dimInfo)) {
+  const selectedIndex = getSelectedIndex(index);
+  if (!dimInfo?.values || typeof selectedIndex !== "number") {
     return "-";
   }
-  const selectedIndex =
-    localSliders.value[index] ?? dimSlidersValues.value[index];
-  const current =
-    typeof selectedIndex === "number" &&
-    selectedIndex >= 0 &&
-    selectedIndex < dimInfo.values.length
-      ? dimInfo.values[selectedIndex]
-      : dimInfo.current;
-  if (!isTimeDimension(index)) {
-    return current;
-  }
-  if (typeof current === "object") {
-    return current.format("DD MMM YYYY • HH:mm:ss");
-  }
-  const numericCurrent = Number(current);
-  return Number.isFinite(numericCurrent)
-    ? decodeTime(numericCurrent, dimInfo.attrs).format("DD MMM YYYY • HH:mm:ss")
-    : "-";
+  return formatCoordinateValue(
+    dimInfo.values[selectedIndex],
+    dimInfo.attrs,
+    "DD MMM YYYY • HH:mm:ss"
+  );
 }
 
 function capitalize(str: string): string {
@@ -316,7 +333,7 @@ function isLiveTime(index: number): boolean {
               "
               :time-values="varinfo.dimInfo[index]?.values ?? []"
               :time-attrs="varinfo.dimInfo[index]?.attrs ?? {}"
-              :current-index="localSliders[index] ?? 0"
+              :current-index="getSelectedIndex(index) ?? 0"
               :min-index="range?.minBound ?? 0"
               :max-index="range?.maxBound ?? 0"
               @update:index="onDatetimeIndexUpdate(index, $event)"
@@ -338,6 +355,7 @@ function isLiveTime(index: number): boolean {
                 :max="range.maxBound"
                 :disabled="isLiveTime(index)"
                 style="width: 8em"
+                @blur="localSliders[index] = getSelectedIndex(index)"
               />
               <div class="my-2 ml-2 index-size is-family-monospace">
                 / {{ range.maxBound }}
@@ -355,12 +373,17 @@ function isLiveTime(index: number): boolean {
 
         <input
           v-if="!isSingleTimeStep(index)"
-          v-model.number="localSliders[index]"
+          :value="getSelectedIndex(index)"
           class="w-100"
           type="range"
           :min="range.minBound"
           :max="range.maxBound"
           :disabled="isLiveTime(index)"
+          @input="
+            localSliders[index] = (
+              $event.target as HTMLInputElement
+            ).valueAsNumber
+          "
         />
 
         <!-- Live-follow controls (replace playback controls for live datasets) -->
@@ -430,7 +453,9 @@ function isLiveTime(index: number): boolean {
           </span>
           <div
             v-if="
-              varinfo.dimInfo[index]?.longName || varinfo.dimInfo[index]?.units
+              !isTimeDimension(index) &&
+              (varinfo.dimInfo[index]?.longName ||
+                varinfo.dimInfo[index]?.units)
             "
             class="has-text-right"
           >
@@ -453,6 +478,7 @@ function isLiveTime(index: number): boolean {
             min="0"
             :max="displayedMagnitudeLevelInfo.values.length - 1"
             style="width: 8em"
+            @blur="localDisplayedMagnitudeLevel = selectedMagnitudeLevel"
           />
           <div class="my-2 ml-2">
             / {{ displayedMagnitudeLevelInfo.values.length - 1 }}
@@ -461,7 +487,7 @@ function isLiveTime(index: number): boolean {
       </div>
 
       <input
-        v-model.number="localDisplayedMagnitudeLevel"
+        v-model.number="selectedMagnitudeLevel"
         class="w-100"
         type="range"
         min="0"
@@ -471,7 +497,9 @@ function isLiveTime(index: number): boolean {
       <div class="w-100 is-flex is-justify-content-space-between">
         <div>Current value</div>
         <div class="has-text-right">
-          <span>{{ displayedMagnitudeLevelValue() }}</span>
+          <span>{{
+            displayedMagnitudeLevelInfo.values[selectedMagnitudeLevel] ?? "-"
+          }}</span>
           <br />
         </div>
       </div>

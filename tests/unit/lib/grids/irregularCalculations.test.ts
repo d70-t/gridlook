@@ -16,8 +16,6 @@ function buildTestGrid() {
   return buildIrregularGridData(
     new Float32Array([0, 0, 0]),
     new Float32Array([0, 1, 2]),
-    [3],
-    [3],
     new Float32Array([10, 20, 30]),
     new ProjectionHelper(PROJECTION_TYPES.NEARSIDE_PERSPECTIVE, {
       lat: 0,
@@ -51,8 +49,6 @@ it("expands separate coordinate axes without duplicating worker logic", () => {
   const coordinates = reconcileCoordinateArrays(
     new Float32Array([10, 20]),
     new Float32Array([1, 2, 3]),
-    [2],
-    [3],
     6
   );
 
@@ -60,4 +56,10 @@ it("expands separate coordinate axes without duplicating worker logic", () => {
     new Float32Array([10, 10, 10, 20, 20, 20])
   );
   expect(coordinates.longitudes).toEqual(new Float32Array([1, 2, 3, 1, 2, 3]));
+});
+
+it("rejects coordinates that cannot cover the data", () => {
+  expect(() =>
+    reconcileCoordinateArrays(new Float32Array(1), new Float32Array(2), 4)
+  ).toThrow("Cannot reconcile coordinates");
 });

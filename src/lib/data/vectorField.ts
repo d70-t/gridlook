@@ -1,6 +1,18 @@
 import { around, distance } from "geokdbush";
 import KDBush from "kdbush";
 
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { finiteBounds } from "@/utils/array.ts";
+import {
+  geographicToUnitVector,
+  isGlobalLongitudeAxis,
+  nearestEquivalentLongitude,
+  normalizeLongitude,
+  type TUnitVector,
+} from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
+import { getVariableBasename, getVariableGroup } from "@/utils/variableName.ts";
+
 export type TVectorVariablePair = {
   u: string;
   v: string;
@@ -78,23 +90,13 @@ const VECTOR_PAIR_NAMES = [
   { u: "uo", v: "vo", kind: "uo/vo" },
 ] as const;
 
-const DEGREES_TO_RADIANS = Math.PI / 180;
-const RADIANS_TO_DEGREES = 180 / Math.PI;
-
 const NATIVE_INTERPOLATION_SAMPLE_COUNT = 4;
 const FIELD_BUILD_TIME_SLICE_MS = 8;
 
-export function getVariableGroup(name: string) {
-  const slashIndex = name.lastIndexOf("/");
-  return slashIndex === -1 ? "" : name.slice(0, slashIndex);
-}
-
 function splitVariableName(name: string) {
-  const slashIndex = name.lastIndexOf("/");
-
   return {
     group: getVariableGroup(name),
-    basename: name.slice(slashIndex + 1).toLowerCase(),
+    basename: getVariableBasename(name).toLowerCase(),
   };
 }
 
@@ -234,28 +236,6 @@ export function resolveVectorVariablePair(
   return undefined;
 }
 
-function isGlobalLongitudeAxis(longitudes: Float32Array) {
-  if (longitudes.length < 2) {
-    return false;
-  }
-
-  const span = Math.abs(longitudes.at(-1)! - longitudes[0]);
-
-  return span + span / (longitudes.length - 1) > 359.5;
-}
-
-function clamp(value: number, low: number, high: number) {
-  return Math.max(low, Math.min(high, value));
-}
-
-function normalizeLongitude(longitude: number) {
-  return ((((longitude + 180) % 360) + 360) % 360) - 180;
-}
-
-function nearestEquivalentLongitude(longitude: number, reference: number) {
-  return longitude + 360 * Math.round((reference - longitude) / 360);
-}
-
 function percentile(values: number[], fraction: number) {
   if (values.length === 0) {
     return 1;
@@ -282,23 +262,6 @@ function calculateReferenceSpeed(uData: Float32Array, vData: Float32Array) {
   return Math.max(percentile(speeds, 0.9), Number.EPSILON);
 }
 
-function finiteBounds(values: Float32Array) {
-  let minimum = Infinity;
-  let maximum = -Infinity;
-
-  for (const value of values) {
-    if (Number.isFinite(value)) {
-      minimum = Math.min(minimum, value);
-      maximum = Math.max(maximum, value);
-    }
-  }
-
-  return {
-    minimum,
-    maximum,
-  };
-}
-
 function regularAxis(minimum: number, maximum: number) {
   const count = Math.max(2, Math.ceil(maximum - minimum) + 1);
 
@@ -315,12 +278,10 @@ function interpolationRadiusKm(
   longitudeMin: number,
   longitudeMax: number
 ) {
-  const longitudeSpan =
-    Math.min(longitudeMax - longitudeMin, 360) * DEGREES_TO_RADIANS;
+  const longitudeSpan = degToRad(Math.min(longitudeMax - longitudeMin, 360));
 
   const latitudeFactor = Math.abs(
-    Math.sin(latitudeMax * DEGREES_TO_RADIANS) -
-      Math.sin(latitudeMin * DEGREES_TO_RADIANS)
+    Math.sin(degToRad(latitudeMax)) - Math.sin(degToRad(latitudeMin))
   );
 
   const areaKm2 = 6_371 ** 2 * longitudeSpan * latitudeFactor;
@@ -365,12 +326,6 @@ function filterFiniteVectorSamples(
   };
 }
 
-type TUnitVector = {
-  x: number;
-  y: number;
-  z: number;
-};
-
 function normalizeUnitVector(point: TUnitVector): TUnitVector {
   const length = Math.hypot(point.x, point.y, point.z);
 
@@ -391,27 +346,12 @@ function normalizeUnitVector(point: TUnitVector): TUnitVector {
   };
 }
 
-function geographicToUnitVector(
-  latitude: number,
-  longitude: number
-): TUnitVector {
-  const latitudeRadians = latitude * DEGREES_TO_RADIANS;
-  const longitudeRadians = longitude * DEGREES_TO_RADIANS;
-  const cosLatitude = Math.cos(latitudeRadians);
-
-  return {
-    x: cosLatitude * Math.cos(longitudeRadians),
-    y: cosLatitude * Math.sin(longitudeRadians),
-    z: Math.sin(latitudeRadians),
-  };
-}
-
 function unitVectorToGeographic(point: TUnitVector) {
   const normalized = normalizeUnitVector(point);
 
   return {
-    latitude: Math.asin(clamp(normalized.z, -1, 1)) * RADIANS_TO_DEGREES,
-    longitude: Math.atan2(normalized.y, normalized.x) * RADIANS_TO_DEGREES,
+    latitude: radToDeg(Math.asin(clamp(normalized.z, -1, 1))),
+    longitude: radToDeg(Math.atan2(normalized.y, normalized.x)),
   };
 }
 
@@ -468,8 +408,8 @@ function vectorDerivative(
     return undefined;
   }
 
-  const latitude = position.latitude * DEGREES_TO_RADIANS;
-  const longitude = position.longitude * DEGREES_TO_RADIANS;
+  const latitude = degToRad(position.latitude);
+  const longitude = degToRad(position.longitude);
 
   const sinLatitude = Math.sin(latitude);
   const cosLatitude = Math.cos(latitude);
@@ -489,7 +429,7 @@ function vectorDerivative(
   };
 
   const visualScale = 12 / field.referenceSpeed;
-  const derivativeScale = visualScale * DEGREES_TO_RADIANS;
+  const derivativeScale = degToRad(visualScale);
 
   return {
     x: (vector.u * east.x + vector.v * north.x) * derivativeScale,
@@ -659,7 +599,7 @@ export class RegularVectorField implements TStreamlineVectorField {
       this.longitudes.length - 1
     );
 
-    const wrapped = ((((longitude - first) % 360) + 360) % 360) + first;
+    const wrapped = normalizeLongitude(longitude, first);
 
     if (wrapped <= last) {
       return this.findNonPeriodicBracket(
@@ -742,15 +682,16 @@ export class RegularVectorField implements TStreamlineVectorField {
 
     const latitudeMaximum = clamp(this.latitudeMax, -85, 85);
 
-    const sinLatitudeMinimum = Math.sin(latitudeMinimum * DEGREES_TO_RADIANS);
+    const sinLatitudeMinimum = Math.sin(degToRad(latitudeMinimum));
 
-    const sinLatitudeMaximum = Math.sin(latitudeMaximum * DEGREES_TO_RADIANS);
+    const sinLatitudeMaximum = Math.sin(degToRad(latitudeMaximum));
 
-    const latitude =
+    const latitude = radToDeg(
       Math.asin(
         sinLatitudeMinimum +
           random() * (sinLatitudeMaximum - sinLatitudeMinimum)
-      ) * RADIANS_TO_DEGREES;
+      )
+    );
 
     const longitudeSpan = this.isGlobal
       ? 360
@@ -821,7 +762,7 @@ export class IrregularVectorField implements TStreamlineVectorField {
 
     this.latitudes = samples.latitudes;
 
-    this.longitudes = Float32Array.from(samples.longitudes, normalizeLongitude);
+    this.longitudes = samples.longitudes.map((lon) => normalizeLongitude(lon));
 
     this.uData = samples.uData;
     this.vData = samples.vData;
@@ -830,12 +771,12 @@ export class IrregularVectorField implements TStreamlineVectorField {
 
     const longitudeBounds = finiteBounds(this.longitudes);
 
-    this.latitudeMin = Math.max(-89.5, latitudeBounds.minimum);
+    this.latitudeMin = Math.max(-89.5, latitudeBounds.min);
 
-    this.latitudeMax = Math.min(89.5, latitudeBounds.maximum);
+    this.latitudeMax = Math.min(89.5, latitudeBounds.max);
 
-    this.longitudeMin = longitudeBounds.minimum;
-    this.longitudeMax = longitudeBounds.maximum;
+    this.longitudeMin = longitudeBounds.min;
+    this.longitudeMax = longitudeBounds.max;
 
     this.isGlobal = this.longitudeMax - this.longitudeMin > 300;
 

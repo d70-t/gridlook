@@ -2,11 +2,11 @@ import { useDebounceFn } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import type * as THREE from "three";
 
-import { EARTH_RADIUS_METERS } from "@/lib/camera/cameraSettings.ts";
 import { getGlobeView, roundBearing } from "@/lib/camera/globeCamera.ts";
 import { useUrlParameterStore } from "@/store/paramStore.ts";
 import { useGlobeControlStore } from "@/store/store.ts";
 import { isDisplayMode } from "@/store/usePresenterSync.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 export type TCameraState = {
   position: number[];
@@ -32,8 +32,6 @@ export type TGridCameraState = {
     isFlat: boolean
   ) => void;
 };
-
-export { EARTH_RADIUS_METERS };
 
 function formatCameraParam(value: number) {
   const rounded = Math.round(value);

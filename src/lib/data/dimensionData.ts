@@ -1,13 +1,15 @@
 import * as zarr from "zarrita";
 
 import { currentLevel } from "./levels.ts";
-import { decodeTime, isTimeUnits } from "./timeHandling.ts";
 import { ZarrDataManager } from "./ZarrDataManager.ts";
 
 import type {
-  TDataSource,
+  TDatasetSource,
+  TSourceLevel,
+  TZarrFormat,
   TDimensionRange,
   TDimInfo,
+  TCoordinateInfo,
   TSources,
 } from "@/lib/types/GlobeTypes.ts";
 
@@ -37,126 +39,75 @@ export function verticalCoordinateScore(
     : 0;
 }
 
-async function getTimeInfo(
-  datasources: TSources,
-  dimensionRanges: TDimensionRange[],
-  dimensionIndex: number,
-  index: number,
-  variable: string
-): Promise<TDimInfo> {
-  if (dimensionRanges[dimensionIndex]?.name !== "time") {
-    return {};
-  }
-  try {
-    const myDatasource = currentLevel(datasources).time;
-    const timevalues = (
-      await ZarrDataManager.getVariableData(
-        myDatasource,
-        ZarrDataManager.resolveVariablePath(variable, "time"),
-        [null]
-      )
-    ).data as ArrayLike<number | bigint | string>;
-
-    const timevar = await ZarrDataManager.getVariableInfo(
-      myDatasource,
-      ZarrDataManager.resolveVariablePath(variable, "time")
-    );
-    // Without "<unit> since <date>" (e.g. units "months") it is a plain axis.
-    if (!isTimeUnits(timevar.attrs.units)) {
-      return await getDimensionInfo(
-        myDatasource,
-        dimensionRanges[dimensionIndex],
-        index,
-        variable
-      );
-    }
-    return {
-      values: timevalues,
-      current: decodeTime(timevalues[index], timevar.attrs),
-      attrs: timevar.attrs,
-    };
-  } catch {
-    return {};
-  }
+async function readCoordinate(
+  source: TDatasetSource,
+  path: string,
+  format: TZarrFormat
+): Promise<TCoordinateInfo> {
+  const coordinate = await ZarrDataManager.getVariableInfo(
+    source,
+    path,
+    format
+  );
+  const { data } = await ZarrDataManager.getVariableDataFromArray(coordinate, [
+    null,
+  ]);
+  const { attrs } = coordinate;
+  return {
+    values:
+      data instanceof zarr.UnicodeStringArray ||
+      data instanceof zarr.ByteStringArray
+        ? [...data]
+        : (data as TCoordinateInfo["values"]),
+    attrs,
+    units: attrs.units as string | undefined,
+    longName: (attrs.long_name ?? attrs.standard_name) as string | undefined,
+  };
 }
 
-async function getDimensionInfo(
-  datasource: TDataSource,
-  dimension: TDimensionRange,
-  index: number,
-  variable: string
-): Promise<TDimInfo> {
-  try {
-    const dimensionName = dimension?.name;
-    if (!dimensionName) {
-      return {};
-    }
+// A level switch keeps the same TSources. Variables in one store and group
+// share the axis, including an in-flight read, but each selects its own index.
+const coordinateInfoCache = new WeakMap<
+  TSourceLevel,
+  Map<string, Promise<TCoordinateInfo>>
+>();
 
-    const dimArray = await ZarrDataManager.getVariableData(
-      datasource,
-      ZarrDataManager.resolveVariablePath(variable, dimensionName),
-      [null]
-    );
-
-    type TCoordinateValue = number | bigint | string;
-
-    const rawValues = dimArray.data;
-    let dimValues: ArrayLike<TCoordinateValue>;
-    let current: TCoordinateValue;
-
-    if (
-      rawValues instanceof zarr.UnicodeStringArray ||
-      rawValues instanceof zarr.ByteStringArray
-    ) {
-      const stringValues = [...rawValues];
-      dimValues = stringValues;
-      current = stringValues[index] as TCoordinateValue;
-    } else {
-      const numericValues = rawValues as ArrayLike<TCoordinateValue>;
-      dimValues = numericValues;
-      current = numericValues[index] as TCoordinateValue;
-    }
-
-    const dimvar = await ZarrDataManager.getVariableInfo(
-      datasource,
-      ZarrDataManager.resolveVariablePath(variable, dimensionName)
-    );
-    return {
-      values: dimValues,
-      current,
-      attrs: dimvar.attrs,
-      units: dimvar.attrs.units as string,
-      longName: (dimvar.attrs.long_name ??
-        dimvar.attrs.standard_name) as string,
-    };
-  } catch {
-    return {};
+export async function loadCoordinateInfo(
+  datasources: TSources,
+  variable: string,
+  dimensionName: string
+) {
+  const level = currentLevel(datasources);
+  const source =
+    dimensionName === "time" ? level.time : level.datasources[variable];
+  const path = ZarrDataManager.resolveVariablePath(variable, dimensionName);
+  const key = JSON.stringify([source.store, source.dataset, path]);
+  let cache = coordinateInfoCache.get(level);
+  if (!cache) {
+    cache = new Map();
+    coordinateInfoCache.set(level, cache);
   }
+  let pending = cache.get(key);
+  if (!pending) {
+    pending = readCoordinate(source, path, datasources.zarr_format);
+    cache.set(key, pending);
+    pending.catch(() => cache.delete(key));
+  }
+  return pending;
 }
 
 export async function fetchDimensionDetails(
   currentVariable: string,
   datasources: TSources,
-  dimensionRanges: TDimensionRange[],
-  dimSlidersValues: (number | zarr.Slice | null)[]
+  dimensionRanges: TDimensionRange[]
 ): Promise<TDimInfo[]> {
-  return await Promise.all(
-    dimensionRanges.map((dim, i) => {
-      if (dim?.name === "time") {
-        return getTimeInfo(
-          datasources,
-          dimensionRanges,
-          i,
-          dimSlidersValues[i] as number,
-          currentVariable
-        );
-      }
-      return getDimensionInfo(
-        currentLevel(datasources).datasources[currentVariable],
-        dim!,
-        dimSlidersValues[i] as number,
-        currentVariable
-      );
-    })
+  return Promise.all(
+    dimensionRanges.map((dim) =>
+      dim?.name
+        ? loadCoordinateInfo(datasources, currentVariable, dim.name).catch(
+            () => ({})
+          )
+        : {}
+    )
   );
 }

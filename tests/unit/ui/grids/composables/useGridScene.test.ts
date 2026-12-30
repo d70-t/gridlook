@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { computed, effectScope, ref } from "vue";
 
 import type { TProjectionType } from "@/lib/projection/projectionUtils.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 const { mounted, unmounted, isDisplayMode } = vi.hoisted(() => ({
   mounted: [] as (() => void)[],
@@ -58,7 +59,7 @@ const { useUrlParameterStore } = await import("@/store/paramStore.ts");
 const { useGlobeControlStore } = await import("@/store/store.ts");
 const { ProjectionHelper, PROJECTION_TYPES } =
   await import("@/lib/projection/projectionUtils.ts");
-const { EARTH_RADIUS_METERS, useGridCameraState } =
+const { useGridCameraState } =
   await import("@/ui/grids/composables/useGridCameraState.ts");
 const { useGridScene } = await import("@/ui/grids/composables/useGridScene.ts");
 const { getGlobeView, globePointAt, roundBearing, setGlobeView } =

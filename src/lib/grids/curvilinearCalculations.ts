@@ -1,7 +1,9 @@
 import { buildSerializedGeoSampleIndexData } from "./gridWorkerCalculations.ts";
 import type { TSerializedGeoSampleIndexData } from "./gridWorkerTypes.ts";
 
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 export type TCurvilinearGrid = {
   latitudes: Float32Array;
@@ -75,7 +77,7 @@ export function detectCurvilinearColumnPeriodicity(
   for (let column = 0; column < sampleCount; column++) {
     const longitude = longitudes[sampleRow * ni + column];
     const nextLongitude = longitudes[sampleRow * ni + column + 1];
-    const spacing = Math.abs(((nextLongitude - longitude + 540) % 360) - 180);
+    const spacing = Math.abs(normalizeLongitude(nextLongitude - longitude));
     if (spacing > 0) {
       spacingTotal += spacing;
       validSpacingCount++;
@@ -86,9 +88,7 @@ export function detectCurvilinearColumnPeriodicity(
   }
   const firstLongitude = longitudes[sampleRow * ni];
   const lastLongitude = longitudes[sampleRow * ni + ni - 1];
-  const wrapGap = Math.abs(
-    ((firstLongitude - lastLongitude + 540) % 360) - 180
-  );
+  const wrapGap = Math.abs(normalizeLongitude(firstLongitude - lastLongitude));
   return wrapGap < (spacingTotal / validSpacingCount) * 4;
 }
 
@@ -118,10 +118,6 @@ function getAxisWeights(index: number, count: number): [number, number][] {
       ];
 }
 
-function wrapLongitudeDifference(difference: number) {
-  return ((((difference + 180) % 360) + 360) % 360) - 180;
-}
-
 function sampleCoordinate(
   grid: TCurvilinearGrid,
   row: number,
@@ -145,12 +141,10 @@ function sampleCoordinate(
       }
       lat += rowWeight * columnWeight * pointLat;
       lon +=
-        rowWeight *
-        columnWeight *
-        wrapLongitudeDifference(pointLon - referenceLon);
+        rowWeight * columnWeight * normalizeLongitude(pointLon - referenceLon);
     }
   }
-  return { lat: lat < -90 ? -90 : lat > 90 ? 90 : lat, lon };
+  return { lat: clamp(lat, -90, 90), lon };
 }
 
 function getMeshAxes(grid: TCurvilinearGrid, maxResolution: number) {

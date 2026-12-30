@@ -1,29 +1,10 @@
-import {
-  copyGridWorkerArray,
-  createGridGeometryWorkerClient,
-} from "./gridGeometryWorkerClient.ts";
-import { GridGeometryWorkerMessageType } from "./gridGeometryWorkerProtocol.ts";
+import { createGridGeometryWorkerClient } from "./gridGeometryWorkerClient.ts";
 import type { TGridPointBatch } from "./gridWorkerTypes.ts";
 import type {
   TIrregularWorkerMetadata,
   TIrregularWorkerRequest,
 } from "./irregularWorkerProtocol.ts";
-
-import type {
-  TProjectionCenter,
-  TProjectionType,
-} from "@/lib/projection/projectionUtils.ts";
-
-type TIrregularBuildRequest = {
-  latitudes: Float32Array;
-  longitudes: Float32Array;
-  latitudeShape: number[];
-  longitudeShape: number[];
-  data: Float32Array;
-  batchSize: number;
-  projectionType: TProjectionType;
-  projectionCenter: TProjectionCenter;
-};
+import { prepareIrregularWorkerRequest } from "./irregularWorkerRequest.ts";
 
 const client = createGridGeometryWorkerClient<
   TIrregularWorkerRequest,
@@ -37,34 +18,21 @@ const client = createGridGeometryWorkerClient<
 );
 
 export function buildIrregularGrid(
-  request: TIrregularBuildRequest,
+  request: Omit<TIrregularWorkerRequest, "type" | "requestId">,
   callbacks: {
     onMetadata: (metadata: TIrregularWorkerMetadata) => void;
     onBatch: (batch: TGridPointBatch) => void;
   }
 ) {
-  return client.build((requestId) => {
-    const latitudes = copyGridWorkerArray(request.latitudes);
-    const longitudes = copyGridWorkerArray(request.longitudes);
-    const data = copyGridWorkerArray(request.data);
-    return {
-      message: {
+  const { lat, lon } = request.projectionCenter;
+  return client.build(
+    (requestId) =>
+      prepareIrregularWorkerRequest(requestId, {
         ...request,
-        requestId,
-        type: GridGeometryWorkerMessageType.BUILD,
-        latitudes,
-        longitudes,
-        data,
-        latitudeShape: [...request.latitudeShape],
-        longitudeShape: [...request.longitudeShape],
-        projectionCenter: {
-          lat: request.projectionCenter.lat,
-          lon: request.projectionCenter.lon,
-        },
-      },
-      transfer: [latitudes.buffer, longitudes.buffer, data.buffer],
-    };
-  }, callbacks);
+        projectionCenter: { lat, lon },
+      }),
+    callbacks
+  );
 }
 
 export const terminateIrregularWorker = client.terminate;

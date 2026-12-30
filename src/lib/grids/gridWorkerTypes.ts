@@ -1,3 +1,8 @@
+export type TIrregularCoordinates = {
+  latitudes: Float32Array;
+  longitudes: Float32Array;
+};
+
 export type TGridGeometryBatch = {
   batchIndex: number;
   positionValues: Float32Array;

@@ -1,8 +1,6 @@
-import {
-  CAMERA_VERTICAL_FOV_DEGREES,
-  EARTH_RADIUS_METERS,
-} from "@/lib/camera/cameraSettings.ts";
+import { getVisibleVerticalSpan } from "@/lib/camera/cameraSettings.ts";
 import type { TSourceLevel, TSources } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 /**
  * The level every consumer of a dataset reads: `levels[selectedLevel]`, or
@@ -245,9 +243,10 @@ export type TLevelSelectionOptions = {
  * the camera: the vertical field of view spans `2 h tan(fov/2)` at height `h`.
  */
 export function groundMetersPerPixel(camera: TLevelSelectionCamera): number {
-  const halfFov =
-    ((camera.fovDegrees ?? CAMERA_VERTICAL_FOV_DEGREES) * Math.PI) / 360;
-  const viewHeight = 2 * Math.max(camera.altitudeMeters, 1) * Math.tan(halfFov);
+  const viewHeight = getVisibleVerticalSpan(
+    Math.max(camera.altitudeMeters, 1),
+    camera.fovDegrees
+  );
   return viewHeight / Math.max(camera.viewportHeightPx, 1);
 }
 
@@ -298,12 +297,8 @@ export function selectLevel(
   options: TLevelSelectionOptions = {}
 ): number {
   const maxCells = options.maxCells ?? DEFAULT_MAX_LEVEL_CELLS;
-  const candidates = levels
-    .map((level, index) => ({ level, index }))
-    .filter(
-      ({ level }) => level.resolution !== undefined && level.resolution > 0
-    );
-  if (levels.length < 2 || candidates.length !== levels.length) {
+  const coarsest = coarsestLevel(levels);
+  if (coarsest === undefined) {
     return active;
   }
   const target =
@@ -311,18 +306,12 @@ export function selectLevel(
     (typeof camera === "number" ? camera : groundMetersPerPixel(camera));
   const mismatch = (index: number) =>
     Math.abs(Math.log2(levels[index].resolution!) - Math.log2(target));
-  const eligible = candidates.filter(
-    ({ level }) => !exceedsCellCap(level, maxCells)
-  );
+  const eligible = levels
+    .map((level, index) => ({ level, index }))
+    .filter(({ level }) => !exceedsCellCap(level, maxCells));
   if (eligible.length === 0) {
     // Nothing fits the renderer: the coarsest level is the least harmful.
-    let coarsest = candidates[0];
-    for (const candidate of candidates) {
-      if (candidate.level.resolution! > coarsest.level.resolution!) {
-        coarsest = candidate;
-      }
-    }
-    return coarsest.index;
+    return coarsest;
   }
   let best = eligible[0].index;
   for (const { index } of eligible) {

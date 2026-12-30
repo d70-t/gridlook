@@ -1,24 +1,25 @@
-import type * as zarr from "zarrita";
-
 import { currentLevel } from "./levels.ts";
 
-import { verticalCoordinateScore } from "@/lib/data/dimensionData.ts";
+import {
+  loadCoordinateInfo,
+  verticalCoordinateScore,
+} from "@/lib/data/dimensionData.ts";
 import { isTimeCoordinate } from "@/lib/data/timeHandling.ts";
 import {
   castDataVarToFloat32,
   decodeVariableDataAndGetBounds,
 } from "@/lib/data/variableDecoding.ts";
-import {
-  getVariableGroup,
-  type TStreamlineLevelInfo,
-  type TVectorVariablePair,
-} from "@/lib/data/vectorField.ts";
+import type { TVectorVariablePair } from "@/lib/data/vectorField.ts";
 import { resolveVectorMagnitude } from "@/lib/data/vectorMagnitude.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import { getGridVariableData } from "@/lib/grids/gridDataWorkerClient.ts";
-import type { TSourceLevel, TSources } from "@/lib/types/GlobeTypes.ts";
-
-type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
+import type {
+  TCoordinateInfo,
+  TDataVar,
+  TDimensionSelection,
+  TSources,
+} from "@/lib/types/GlobeTypes.ts";
+import { getVariableGroup } from "@/utils/variableName.ts";
 
 type TOptions = {
   pair: TVectorVariablePair;
@@ -28,85 +29,17 @@ type TOptions = {
     datasources: TSources
   ) => Promise<TDataVar | undefined>;
   currentDimensionNames: string[];
-  currentIndices: (number | null | zarr.Slice)[];
+  currentIndices: TDimensionSelection;
   spatialDimensionNames: string[];
   expectedDataLength: number;
   selectedLevelIndex?: number;
 };
 
-type TCoordinateInfo = TStreamlineLevelInfo & {
-  attrs: zarr.Attributes;
-};
-
 type TLevelDimension = {
   dimensionIndex: number;
+  dimensionName: string;
   info: TCoordinateInfo;
 };
-
-// Keyed by the level read, since a level switch keeps the same TSources.
-const coordinateInfoCache = new WeakMap<
-  TSourceLevel,
-  Map<string, Promise<TCoordinateInfo>>
->();
-
-function fallbackCoordinateInfo(
-  dimensionName: string,
-  size: number
-): TCoordinateInfo {
-  return {
-    dimensionName,
-    values: Array.from({ length: size }, (_, index) => index),
-    attrs: {},
-  };
-}
-
-// TODO: Consolidate coordinate loading and caching with dimensionData.ts
-// so scalar controls and streamline level selection use the same metadata.
-async function loadCoordinateInfo(
-  datasources: TSources,
-  variable: string,
-  dimensionName: string,
-  size: number
-) {
-  const level = currentLevel(datasources);
-  let datasetCache = coordinateInfoCache.get(level);
-  if (!datasetCache) {
-    datasetCache = new Map();
-    coordinateInfoCache.set(level, datasetCache);
-  }
-  const key = `${variable}\u0000${dimensionName}`;
-  const cached = datasetCache.get(key);
-  if (cached) {
-    return cached;
-  }
-  const pending = (async () => {
-    try {
-      const source = ZarrDataManager.getDatasetSource(datasources, variable);
-      const path = ZarrDataManager.resolveVariablePath(variable, dimensionName);
-      const coordinate = await ZarrDataManager.getVariableInfo(
-        source,
-        path,
-        datasources.zarr_format
-      );
-      const rawValues = (
-        await ZarrDataManager.getVariableDataFromArray(coordinate, [null])
-      ).data as ArrayLike<number | bigint | string>;
-      const attrs = coordinate.attrs;
-      return {
-        dimensionName,
-        values: Array.from(rawValues),
-        units: attrs.units as string | undefined,
-        longName: (attrs.long_name ?? attrs.standard_name) as
-          string | undefined,
-        attrs,
-      };
-    } catch {
-      return fallbackCoordinateInfo(dimensionName, size);
-    }
-  })();
-  datasetCache.set(key, pending);
-  return pending;
-}
 
 async function findLevelDimension(
   options: TOptions,
@@ -124,12 +57,17 @@ async function findLevelDimension(
       const info = await loadCoordinateInfo(
         options.datasources,
         options.pair.u,
-        dimensionName,
-        shape[dimensionIndex]
-      );
+        dimensionName
+      ).catch((): TCoordinateInfo => ({
+        values: Array.from(
+          { length: shape[dimensionIndex] },
+          (_, index) => index
+        ),
+        attrs: {},
+      }));
       return isTimeCoordinate(dimensionName, info.attrs)
         ? undefined
-        : { dimensionIndex, info };
+        : { dimensionIndex, dimensionName, info };
     })
   );
   const remaining = candidates.filter(
@@ -141,7 +79,7 @@ async function findLevelDimension(
     .map((candidate) => ({
       candidate,
       score: verticalCoordinateScore(
-        candidate.info.dimensionName,
+        candidate.dimensionName,
         candidate.info.attrs
       ),
     }))
@@ -152,7 +90,7 @@ async function findLevelDimension(
 function componentSelection(
   dimensionNames: string[],
   currentDimensionNames: string[],
-  currentIndices: (number | null | zarr.Slice)[],
+  currentIndices: TDimensionSelection,
   spatialDimensionNames: string[],
   levelDimension?: TLevelDimension,
   selectedLevelIndex = 0
@@ -189,7 +127,7 @@ function componentsAreCompatible(
 
 function loadComponentValues(
   options: TOptions,
-  selection: (number | null | zarr.Slice)[]
+  selection: TDimensionSelection
 ) {
   const { pair, datasources } = options;
   return Promise.all([
@@ -271,8 +209,8 @@ export async function loadVectorComponents(options: TOptions) {
   }
   const levelInfo = levelDimension
     ? {
-        dimensionName: levelDimension.info.dimensionName,
-        values: levelDimension.info.values,
+        dimensionName: levelDimension.dimensionName,
+        values: Array.from(levelDimension.info.values),
         units: levelDimension.info.units,
         longName: levelDimension.info.longName,
       }

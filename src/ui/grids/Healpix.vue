@@ -12,6 +12,8 @@ import {
   type TGridHoverLookupResult,
 } from "./composables/gridHoverUtils.ts";
 import { useGridDataLoader } from "./composables/useGridDataLoader.ts";
+import { useGridStreamlines } from "./composables/useGridStreamlines.ts";
+import { useGridVariable } from "./composables/useGridVariable.ts";
 import {
   getRgbChannelReads,
   useRgbLayer,
@@ -21,10 +23,8 @@ import {
 } from "./composables/useRgbLayer.ts";
 import { useScalarFieldCache } from "./composables/useScalarFieldCache.ts";
 import { useSharedGridLogic } from "./composables/useSharedGridLogic.ts";
-import { useStreamlineLayer } from "./composables/useStreamlineLayer.ts";
 import { useVolume } from "./composables/useVolume.ts";
 
-import { buildDimensionRangesAndIndices } from "@/lib/data/dimensionHandling.ts";
 import {
   coarsestLevel,
   coarsestLevelOf,
@@ -32,25 +32,17 @@ import {
   DEFAULT_MAX_LEVEL_CELLS,
   DEFAULT_MAX_VIEW_CELLS,
   levelRangeOrigin,
-  STREAMLINES_NEED_WHOLE_LEVEL,
   variableOnLevel,
 } from "@/lib/data/levels.ts";
 import { interleaveRgba, mergeRgbBounds } from "@/lib/data/rgbComposite.ts";
-import { loadVectorComponents } from "@/lib/data/streamlineData.ts";
 import {
   castDataVarToFloat32,
   decodeVariableDataAndGetBounds,
   getFillValue,
   getMissingValue,
 } from "@/lib/data/variableDecoding.ts";
-import {
-  RegularVectorField,
-  resolveVectorVariablePair,
-} from "@/lib/data/vectorField.ts";
-import {
-  createVectorMagnitudeData,
-  type TVectorMagnitudeData,
-} from "@/lib/data/vectorMagnitude.ts";
+import { RegularVectorField } from "@/lib/data/vectorField.ts";
+import type { TVectorMagnitudeData } from "@/lib/data/vectorMagnitude.ts";
 import { ZarrDataManager } from "@/lib/data/ZarrDataManager.ts";
 import {
   createCompactedCells,
@@ -88,7 +80,6 @@ import {
   setupProjectionGeometryWrap,
   updateProjectionMeshes,
 } from "@/lib/projection/projectionEdgeQuality.ts";
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
 import {
   BACKDROP_RENDER_ORDER,
   backdropMaterial,
@@ -98,16 +89,15 @@ import {
 } from "@/lib/shaders/gridShaders.ts";
 import {
   DggsCompression,
-  type TDimensionRange,
+  type TDimensionSelection,
   type TSources,
 } from "@/lib/types/GlobeTypes.ts";
 import { VOLUME_GRID_TYPES } from "@/lib/volume/volumeGrid.ts";
-import { useUrlParameterStore } from "@/store/paramStore.ts";
 import {
   HOVERED_GRID_POINT_STATUS,
   useGlobeControlStore,
 } from "@/store/store.ts";
-import { useLog } from "@/ui/common/useLog.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 import type { THistogramSummary } from "@/utils/histogram.ts";
 
 const props = defineProps<{
@@ -132,13 +122,14 @@ function getHealpixMissingAndFillValues(
 }
 
 const store = useGlobeControlStore();
-const { logError } = useLog();
-const { varnameSelector, colormap, invertColormap, dimSlidersValues, varinfo } =
-  storeToRefs(store);
+const { varnameSelector, colormap, invertColormap } = storeToRefs(store);
 
-const urlParameterStore = useUrlParameterStore();
-const { paramDimIndices, paramDimMinBounds, paramDimMaxBounds } =
-  storeToRefs(urlParameterStore);
+const {
+  getDimensionNames,
+  buildDimensions,
+  getDimensionValues,
+  openRgbVariable,
+} = useGridVariable(() => props.datasources!);
 
 const {
   getScene,
@@ -149,7 +140,6 @@ const {
   applyCameraPreset,
   fitCameraToDataset,
   getDataVar,
-  fetchDimensionDetails,
   updateColormap,
   updateHistogram,
   projectionHelper,
@@ -171,17 +161,14 @@ const selectedDimensionNames = ref<string[]>([]);
 const healpixGrid = ref<healpixGeo.Grid | null>(null);
 const gridPrepared = ref<boolean>(false);
 
-type TStreamlineContext = {
-  indices: (number | null | zarr.Slice)[];
+type TGridContext = {
   grid: healpixGeo.Grid;
   cellCoord?: number[];
 };
 
-let lastStreamlineContext: TStreamlineContext | undefined;
+// The cells on screen, for the magnitude and the RGB composite.
+let currentGridContext: TGridContext | undefined;
 let lastDatavar: zarr.Array<zarr.DataType, zarr.AsyncReadable> | undefined;
-let streamlineRequestRevision = 0;
-let cachedMagnitude: TVectorMagnitudeData | undefined;
-let cachedStreamlineKey: string | undefined;
 
 let disposed = false;
 
@@ -239,12 +226,18 @@ const scalarCache = useScalarFieldCache({
   redraw,
 });
 
-const streamlines = useStreamlineLayer({
+const streamlines = useGridStreamlines({
+  getDatasources: () => props.datasources,
+  getPreferredVariable: () => varnameSelector.value,
+  getDataVar,
   getScene,
   redraw,
   projectionHelper,
   onProjectionChange,
   registerAnimationCallback,
+  showMagnitude,
+  restoreScalar: scalarCache.restoreScalar,
+  isPartialLevel: () => loadedBlocks !== undefined,
 });
 
 const rgbLayer = useRgbLayer({
@@ -290,16 +283,8 @@ const { datasourceUpdate } = useGridDataLoader({
   canLoadByView: () => levelWindowable,
   viewWindowStale,
   updateColormap: () => updateColormap(drawnMeshes()),
-  refreshStreamlines: async (reuseCached) => {
-    if (lastStreamlineContext) {
-      await updateStreamlines(lastStreamlineContext, reuseCached);
-    }
-  },
-  suspendStreamlines: () => {
-    streamlineRequestRevision++;
-    store.streamlineLoading = false;
-    store.streamlineProgress = undefined;
-  },
+  refreshStreamlines: streamlines.refresh,
+  suspendStreamlines: streamlines.suspend,
 });
 
 function coerceInteger(value: unknown): number | null {
@@ -697,7 +682,7 @@ function loadedIndices(grid: healpixGeo.Grid) {
 /** The stored cells with ids in a nested range, and their values. */
 async function fetchCellRange(
   range: { start: number; end: number },
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   variable?: string
 ) {
   const { start, end } = await storedIndices(range);
@@ -724,7 +709,7 @@ async function fetchCellRange(
 async function fetchFaceBlocks(
   faceIndex: number,
   grid: healpixGeo.Grid,
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   variable?: string
 ) {
   const blockLevel = healpixBlockLevel(grid.level);
@@ -753,7 +738,7 @@ async function fetchFaceBlocks(
 }
 
 function fetchHealpixVariableData(
-  selection: (number | zarr.Slice | null)[],
+  selection: TDimensionSelection,
   variable?: string,
   sources = props.datasources!
 ) {
@@ -810,7 +795,7 @@ function fitCameraToCells(grid: healpixGeo.Grid, cells: number[] | undefined) {
 }
 
 async function showMagnitude(scalar: TVectorMagnitudeData) {
-  const context = lastStreamlineContext;
+  const context = currentGridContext;
   if (!context) {
     return;
   }
@@ -834,28 +819,6 @@ async function showMagnitude(scalar: TVectorMagnitudeData) {
     }
     return () => textures.forEach((texture) => updateHealpixTexture(texture));
   });
-}
-
-async function prepareDimensionData(
-  datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>
-) {
-  const dimensionNames = await ZarrDataManager.getDimensionNames(
-    props.datasources!,
-    varnameSelector.value
-  );
-  selectedDimensionNames.value = dimensionNames;
-  const { dimensionRanges, indices } = buildDimensionRangesAndIndices(
-    datavar,
-    dimensionNames,
-    paramDimIndices.value,
-    paramDimMinBounds.value,
-    paramDimMaxBounds.value,
-    dimSlidersValues.value.length > 0 ? dimSlidersValues.value : null,
-    [datavar.shape.length - 1],
-    varinfo.value?.dimRanges
-  );
-
-  return { dimensionRanges, indices };
 }
 
 function makeHealpixVectorField(
@@ -909,157 +872,6 @@ function makeHealpixVectorField(
   }
 
   return new RegularVectorField(latitudes, longitudes, uData, vData);
-}
-
-// eslint-disable-next-line max-lines-per-function
-async function updateStreamlines(
-  context: TStreamlineContext,
-  reuseCached = false
-) {
-  const requestRevision = ++streamlineRequestRevision;
-  const variableNames = Object.keys(
-    (props.datasources && currentLevel(props.datasources)?.datasources) ?? {}
-  );
-  const pair = resolveVectorVariablePair(
-    variableNames,
-    varnameSelector.value,
-    store.streamlineSelection,
-    store.isStreamlineLayerEnabled() ? store.streamlinePair : undefined
-  );
-  if (!pair || !props.datasources) {
-    cachedMagnitude = undefined;
-    cachedStreamlineKey = undefined;
-    store.setStreamlineMagnitudeInfo(undefined);
-    streamlines.clear();
-    return;
-  }
-  const requestKey = JSON.stringify({
-    indices: context.indices,
-    nside: context.grid.nside,
-    cells: context.cellCoord
-      ? [
-          context.cellCoord.length,
-          context.cellCoord[0],
-          context.cellCoord.at(-1),
-        ]
-      : undefined,
-    pair: [pair.u, pair.v],
-    level: store.streamlineLevelIndex,
-  });
-  if (
-    reuseCached &&
-    requestKey === cachedStreamlineKey &&
-    streamlines.showCached()
-  ) {
-    if (store.streamlineMagnitudeDisplayed && cachedMagnitude) {
-      await showMagnitude(cachedMagnitude);
-    }
-    return;
-  }
-  const nside = context.grid.nside;
-
-  if (!store.isStreamlineLayerEnabled()) {
-    if (requestKey === cachedStreamlineKey) {
-      store.setStreamlinePair(pair);
-    } else {
-      cachedMagnitude = undefined;
-      cachedStreamlineKey = undefined;
-      store.setStreamlineMagnitudeInfo(undefined);
-      streamlines.setAvailablePair(pair);
-    }
-    return;
-  }
-  if (loadedBlocks) {
-    // only a level picked by hand that is over the whole-level cap gets here
-    cachedMagnitude = undefined;
-    cachedStreamlineKey = undefined;
-    store.setStreamlineMagnitudeInfo(undefined);
-    streamlines.clear(STREAMLINES_NEED_WHOLE_LEVEL);
-    return;
-  }
-  streamlines.startLoading();
-  try {
-    const expectedDataLength = context.cellCoord?.length ?? 12 * nside * nside;
-    const components = await loadVectorComponents({
-      pair,
-      datasources: props.datasources,
-      getDataVar,
-      currentDimensionNames: selectedDimensionNames.value,
-      currentIndices: context.indices,
-      spatialDimensionNames: [selectedDimensionNames.value.at(-1)!],
-      expectedDataLength,
-      selectedLevelIndex: store.streamlineLevelIndex,
-    });
-    if (requestRevision !== streamlineRequestRevision) {
-      return;
-    }
-    store.setStreamlineLevelInfo(components?.levelInfo);
-    store.setStreamlineMagnitudeInfo(
-      components?.magnitudeInfo,
-      components?.canDeriveMagnitude
-    );
-    if (!components || components.incompatibility !== undefined) {
-      cachedMagnitude = undefined;
-      cachedStreamlineKey = undefined;
-      streamlines.clear(components?.incompatibility);
-      return;
-    }
-    if (
-      !(await streamlines.prepareField(
-        () => requestRevision === streamlineRequestRevision
-      ))
-    ) {
-      return;
-    }
-    const magnitude =
-      components.magnitudeInfo && components.canDeriveMagnitude
-        ? createVectorMagnitudeData(
-            components.uData,
-            components.vData,
-            components.magnitudeInfo
-          )
-        : undefined;
-    const rendered = await streamlines.setField(
-      makeHealpixVectorField(
-        context.grid,
-        context.cellCoord,
-        components.uData,
-        components.vData
-      ),
-      pair,
-      () => requestRevision === streamlineRequestRevision,
-      async () => {
-        if (store.streamlineMagnitudeDisplayed && magnitude) {
-          await showMagnitude(magnitude);
-        } else {
-          await scalarCache.restoreScalar();
-        }
-      }
-    );
-    if (!rendered || requestRevision !== streamlineRequestRevision) {
-      return;
-    }
-    cachedMagnitude = magnitude;
-    cachedStreamlineKey = requestKey;
-  } catch (error) {
-    if (requestRevision === streamlineRequestRevision) {
-      streamlines.clear();
-      logError(error, "Could not render vector streamlines");
-    }
-  }
-}
-
-async function getDimensionValues(
-  dimensionRanges: TDimensionRange[],
-  indices: (number | zarr.Slice | null)[]
-) {
-  const dimValues = await fetchDimensionDetails(
-    varnameSelector.value,
-    props.datasources!,
-    dimensionRanges,
-    indices
-  );
-  return dimValues;
 }
 
 function disposeHealpixMesh(batchIndex: number, target = mainMeshes) {
@@ -1177,7 +989,7 @@ async function processHealpixChunks(
   datavar: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
   cells: number[] | undefined,
   grid: healpixGeo.Grid,
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   deferDisplay: boolean,
   isCurrent: () => boolean,
   // the backdrop reads another level, whole
@@ -1257,7 +1069,7 @@ async function processHealpixChunks(
 
 /** Load the coarsest level at the selected slice, unless it is on screen. */
 async function loadBackdrop(
-  indices: (number | zarr.Slice | null)[],
+  indices: TDimensionSelection,
   isCurrent: () => boolean
 ) {
   const sources = props.datasources!;
@@ -1315,7 +1127,7 @@ function showBackdrop(frame: TBackdropFrame | undefined) {
 // Reads the three channels face by face and draws them over the faces of the
 // data grid, which are already meshed for the current selection.
 async function loadRgbComposite(request: TRgbRequest) {
-  const context = lastStreamlineContext;
+  const context = currentGridContext;
   const datavar = lastDatavar;
   if (!context || !datavar) {
     return undefined;
@@ -1393,14 +1205,6 @@ async function readRgbFaceChannel(
   return { values, bounds, cells };
 }
 
-function openRgbVariable(variable: string) {
-  return ZarrDataManager.getVariableInfo(
-    ZarrDataManager.getDatasetSource(props.datasources!, varnameSelector.value),
-    variable,
-    props.datasources!.zarr_format
-  );
-}
-
 function healpixHoverLookup(
   lat: number,
   lon: number
@@ -1412,7 +1216,7 @@ function healpixHoverLookup(
     return null;
   }
 
-  const normalizedLon = ProjectionHelper.normalizeLongitude(lon);
+  const normalizedLon = normalizeLongitude(lon);
   const coords = new Float64Array([normalizedLon, lat]);
   const pixelIndices = grid.lonLatToHealpix(coords);
   const pixelIndex = pixelIndices[0];
@@ -1443,7 +1247,7 @@ function healpixHoverLookup(
   const isMissing = !Number.isFinite(value) || value === HEALPIX_UNSEEN;
   return {
     lat: pixelAngles[1],
-    lon: ProjectionHelper.normalizeLongitude(pixelAngles[0]),
+    lon: normalizeLongitude(pixelAngles[0]),
     value: isMissing ? null : value,
     status: isMissing
       ? HOVERED_GRID_POINT_STATUS.MISSING
@@ -1463,7 +1267,13 @@ async function fetchAndRenderData(
   // A level loaded by view never reads its whole `cell` coordinate.
   const cellCoord = loadedBlocks ? undefined : await getCells();
   fitCameraToCells(grid, cellCoord);
-  const { dimensionRanges, indices } = await prepareDimensionData(datavar);
+  const dimensionNames = await getDimensionNames();
+  selectedDimensionNames.value = dimensionNames;
+  const { dimensionRanges, indices } = buildDimensions(
+    datavar,
+    dimensionNames,
+    [datavar.shape.length - 1]
+  );
   const cellRanges = loadedBlocks && (await loadedIndices(grid));
   store.requestedDimRanges = dimensionRanges;
   store.requestedSpatialRanges = cellRanges
@@ -1488,7 +1298,7 @@ async function fetchAndRenderData(
   }
   const { dataMin, dataMax, histogramSummaries, textures, batches } = result;
 
-  lastStreamlineContext = { indices, grid, cellCoord };
+  currentGridContext = { grid, cellCoord };
   lastDatavar = datavar;
   volume.setContext(
     loadedBlocks
@@ -1519,7 +1329,7 @@ async function fetchAndRenderData(
   if (!isCurrent()) {
     return;
   }
-  const dimInfo = await getDimensionValues(dimensionRanges, indices);
+  const dimInfo = await getDimensionValues(dimensionRanges);
 
   const scalarInfo = {
     attrs: datavar.attrs,
@@ -1556,7 +1366,14 @@ async function fetchAndRenderData(
     data: rangeSource?.histogramSummaries ?? histogramSummaries,
     isCurrent,
   });
-  await updateStreamlines(lastStreamlineContext);
+  await streamlines.setContext({
+    dimensionNames,
+    indices,
+    spatialDimensionNames: [dimensionNames.at(-1)!],
+    expectedDataLength: cellCoord?.length ?? 12 * grid.nside * grid.nside,
+    createField: (uData, vData) =>
+      makeHealpixVectorField(grid, cellCoord, uData, vData),
+  });
   if (isCurrent() && !store.streamlineMagnitudeDisplayed) {
     await scalarCache.restoreScalar();
   }
@@ -1580,7 +1397,6 @@ onBeforeMount(async () => {
 
 onBeforeUnmount(() => {
   disposed = true;
-  streamlineRequestRevision++;
   terminateHealpixWorker();
   terminateGridDataWorker();
   for (let ipix = 0; ipix < HEALPIX_NUMCHUNKS; ++ipix) {

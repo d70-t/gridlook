@@ -70,6 +70,13 @@ it("detects curvilinear winding and column periodicity", () => {
   ).toBe(true);
 });
 
+it("handles longitudes multiple turns apart when checking column periodicity", () => {
+  const global = new Float32Array([0, 60, 120, 180, 240, 660]);
+  const regional = new Float32Array([720, 1, 2, 3, 4, 5]);
+  expect(detectCurvilinearColumnPeriodicity(global, 1, 6)).toBe(true);
+  expect(detectCurvilinearColumnPeriodicity(regional, 1, 6)).toBe(false);
+});
+
 it("maps vertices to texel centres and closes periodic grids", () => {
   const mesh = buildCurvilinearMesh(buildTestGrid(), 512, projection);
   // rows: -0.5, 0, 1, 1.5; columns: 0, 1, 2 and the wrap column 3

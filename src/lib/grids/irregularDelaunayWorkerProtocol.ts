@@ -3,18 +3,11 @@ import type {
   TGridDataValueBatch,
   TGridPointBatch,
 } from "./gridWorkerTypes.ts";
+import type { TIrregularWorkerRequestBase } from "./irregularWorkerRequest.ts";
 
 export type TIrregularDelaunayBatch = TGridPointBatch | TGridDataValueBatch;
 
-export type TIrregularDelaunayWorkerRequest = {
-  requestId: number;
-  type: "build";
-  latitudes: Float32Array;
-  longitudes: Float32Array;
-  latitudeShape: number[];
-  longitudeShape: number[];
-  data: Float32Array;
-  batchSize: number;
+export type TIrregularDelaunayWorkerRequest = TIrregularWorkerRequestBase & {
   forceGeometryRebuild: boolean;
 };
 

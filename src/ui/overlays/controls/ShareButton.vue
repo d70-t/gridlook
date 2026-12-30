@@ -12,8 +12,6 @@ const currentUrl = ref("");
 const qrCodeDataUrl = ref("");
 const isGeneratingQr = ref(false);
 
-const popupRef = ref<InstanceType<typeof PopupDialog> | null>(null);
-
 function close() {
   dialogOpen.value = false;
 }
@@ -112,11 +110,7 @@ async function shareUrl() {
 </script>
 
 <template>
-  <PopupDialog
-    ref="popupRef"
-    v-model:open="dialogOpen"
-    dialog-class="share-dialog"
-  >
+  <PopupDialog v-model:open="dialogOpen" dialog-class="share-dialog">
     <template #trigger="{ toggle }">
       <button
         class="button w-100"

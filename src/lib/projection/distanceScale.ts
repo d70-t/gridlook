@@ -9,6 +9,8 @@ import {
   type ProjectionHelper,
 } from "./projectionUtils.ts";
 
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+
 export type TDistanceScale = { distanceMeters: number; widthPx: number };
 export type TViewport = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
@@ -28,14 +30,14 @@ function invertMapPoint(helper: ProjectionHelper, point: Vector3) {
   if (
     isAzimuthalProjectionType(helper.type) &&
     geoDistance([helper.center.lon, helper.center.lat], geo) >
-      (AZIMUTHAL_CLIP_ANGLE * Math.PI) / 180
+      degToRad(AZIMUTHAL_CLIP_ANGLE)
   ) {
     return null;
   }
   if (
     helper.type === PROJECTION_TYPES.MERCATOR &&
     Math.abs(point.y) >
-      Math.log(Math.tan(Math.PI / 4 + (MERCATOR_LAT_LIMIT * Math.PI) / 360))
+      Math.log(Math.tan(Math.PI / 4 + degToRad(MERCATOR_LAT_LIMIT / 2)))
   ) {
     return null;
   }
@@ -79,10 +81,7 @@ export function screenToGeo(
   if (!raycaster.ray.intersectSphere(new Sphere(new Vector3(), 1), point)) {
     return null;
   }
-  return [
-    (Math.atan2(point.y, point.x) * 180) / Math.PI,
-    (Math.asin(point.z) * 180) / Math.PI,
-  ];
+  return [radToDeg(Math.atan2(point.y, point.x)), radToDeg(Math.asin(point.z))];
 }
 
 /**

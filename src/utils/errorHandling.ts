@@ -54,3 +54,7 @@ export function flattenErrorMessage(error: unknown): string {
   const cause = error.cause instanceof Error ? error.cause.message : undefined;
   return cause ? `${error.message} — ${cause}` : error.message;
 }
+
+export function toError(error: unknown) {
+  return error instanceof Error ? error : new Error(String(error));
+}

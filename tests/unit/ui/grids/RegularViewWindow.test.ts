@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { effectScope, reactive, watch } from "vue";
 
+import type { StreamlineParticleLayer as TParticleLayer } from "@/lib/layers/streamlineParticles.ts";
 import { ZARR_FORMAT, type TSources } from "@/lib/types/GlobeTypes.ts";
 import type { TGeoSampleIndex } from "@/ui/grids/composables/gridHoverUtils.ts";
 
@@ -75,13 +76,18 @@ vi.mock("@/ui/grids/composables/useGridScene.ts", async () => {
   };
 });
 vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
-  getLayerRenderOrder: () => 0,
   useGridOverlays: () => ({
     updateTextureLayers: vi.fn(),
+    updateBasemap: vi.fn(),
+    updateGeoJsonLayers: vi.fn(),
   }),
 }));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
+    getVariableInfoByDatasetSources: async (sources: TLevelSources) => {
+      const { latitude, longitude } = axes[level(sources).grid.dataset];
+      return { shape: [3, latitude.length, longitude.length], attrs: {} };
+    },
     getDimensionNames: async () => ["time", "latitude", "longitude"],
     resolveVariablePath: (_variable: string, dimension: string) => dimension,
     getVariableInfo: async (source: TSource, dimension: string) => ({
@@ -96,14 +102,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     }) => ({ data: axes[array.source.dataset][array.dimension].slice() }),
     getDatasetSource: (sources: TLevelSources, variable: string) =>
       level(sources).datasources[variable],
-  },
-}));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: (sources: TLevelSources, variable: string) =>
-    level(sources).datasources[variable],
-  fetchDataVariable: async (_variable: string, sources: TLevelSources) => {
-    const { latitude, longitude } = axes[level(sources).grid.dataset];
-    return { shape: [3, latitude.length, longitude.length], attrs: {} };
   },
 }));
 vi.mock("@/lib/data/dimensionData.ts", () => ({
@@ -153,6 +151,8 @@ vi.mock("@/lib/grids/gridDataWorkerClient.ts", () => ({
 const { createPinia, setActivePinia } = await import("pinia");
 const { DEFAULT_MAX_VIEW_CELLS } = await import("@/lib/data/levels.ts");
 const { RGB_SOURCES } = await import("@/lib/data/rgbComposite.ts");
+const { StreamlineParticleLayer } =
+  await import("@/lib/layers/streamlineParticles.ts");
 const { useGlobeControlStore } = await import("@/store/store.ts");
 const { default: Regular } = await import("@/ui/grids/Regular.vue");
 
@@ -434,4 +434,39 @@ it("draws the RGB composite on the view window and reloads it with the window", 
   expect(fetched("fine")).toHaveLength(8);
   expect(fetched("fine")[7].selection).toEqual(fetched("fine")[4].selection);
   scope.stop();
+});
+
+/** Capture the vector field that streamlines are drawn from. */
+function captureField() {
+  return vi.spyOn(StreamlineParticleLayer, "create").mockImplementation(
+    async () =>
+      ({
+        object: new THREE.Object3D(),
+        dispose: vi.fn(),
+        updateProjection: vi.fn(),
+        setRenderOrder: vi.fn(),
+        setOpacity: vi.fn(),
+      }) as unknown as TParticleLayer
+  );
+}
+
+it("draws streamlines from the cells of a whole level", async () => {
+  const create = captureField();
+  const { store, sources, scope } = await mount({
+    latMin: 10,
+    latMax: 20,
+    lonStart: 30,
+    lonSpan: 10,
+  });
+  const { grid } = sources.levels[1];
+  Object.assign(sources.levels[1].datasources, { u: grid, v: grid });
+  sources.selectedLevel = 1;
+  await wait(40);
+  store.setStreamlineLayerEnabled(true);
+  await vi.waitFor(() => expect(create).toHaveBeenCalled());
+  const field = create.mock.lastCall![0];
+  // row 5 (20 N) and column 2 (40 E) of the coarse level
+  expect(field.sample(20, 40)).toMatchObject({ u: -50003, v: -50003 });
+  scope.stop();
+  create.mockRestore();
 });

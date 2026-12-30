@@ -23,6 +23,8 @@ import {
 import { getProjectionTypeFromMode } from "@/lib/projection/projectionShaders.ts";
 import { PROJECTION_TYPES } from "@/lib/projection/projectionUtils.ts";
 import textureColormapFragmentShader from "@/lib/shaders/glsl/textureColormap.frag.glsl";
+import { degToRad } from "@/utils/angles.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 const FALLBACK_EXPORT_PIXELS_PER_DEGREE = 8192 / 360;
 const MIN_EXPORT_SIZE = 1;
@@ -120,11 +122,6 @@ function collectGridObjects(scene: THREE.Scene) {
   return gridObjects;
 }
 
-function normalizeLongitude180(lon: number) {
-  const normalized = ((lon + 180) % 360) + (lon + 180 < 0 ? 360 : 0);
-  return normalized - 180;
-}
-
 function getLongitudeBounds(
   longitudes: number[]
 ): Pick<TGeoBounds, "west" | "east"> {
@@ -134,7 +131,7 @@ function getLongitudeBounds(
   let west = Number.POSITIVE_INFINITY;
   let east = Number.NEGATIVE_INFINITY;
   for (const longitude of longitudes) {
-    const lon = normalizeLongitude180(longitude);
+    const lon = normalizeLongitude(longitude);
     west = Math.min(west, lon);
     east = Math.max(east, lon);
   }
@@ -188,13 +185,11 @@ function hasAntimeridianTriangles(geometry: THREE.BufferGeometry) {
   const indices = geometry.getIndex();
   const count = indices?.count ?? latLon.count;
   for (let index = 0; index + 2 < count; index += 3) {
-    const lon0 = normalizeLongitude180(
-      latLon.getY(indices?.getX(index) ?? index)
-    );
-    const lon1 = normalizeLongitude180(
+    const lon0 = normalizeLongitude(latLon.getY(indices?.getX(index) ?? index));
+    const lon1 = normalizeLongitude(
       latLon.getY(indices?.getX(index + 1) ?? index + 1)
     );
-    const lon2 = normalizeLongitude180(
+    const lon2 = normalizeLongitude(
       latLon.getY(indices?.getX(index + 2) ?? index + 2)
     );
     if (Math.max(lon0, lon1, lon2) - Math.min(lon0, lon1, lon2) > 180) {
@@ -915,10 +910,10 @@ export async function exportGridAsGeoTiffTexture(
   const bounds = getGeoBounds(gridObjects);
   const size = getExportSize(gridObjects, bounds, renderer);
   const camera = new THREE.OrthographicCamera(
-    THREE.MathUtils.degToRad(bounds.west),
-    THREE.MathUtils.degToRad(bounds.west + getLongitudeSpan(bounds)),
-    THREE.MathUtils.degToRad(bounds.north),
-    THREE.MathUtils.degToRad(bounds.south),
+    degToRad(bounds.west),
+    degToRad(bounds.west + getLongitudeSpan(bounds)),
+    degToRad(bounds.north),
+    degToRad(bounds.south),
     0.1,
     10
   );

@@ -36,8 +36,6 @@ function buildGrid(request: TIrregularWorkerRequest) {
   const grid = buildIrregularGridData(
     request.latitudes,
     request.longitudes,
-    request.latitudeShape,
-    request.longitudeShape,
     request.data,
     projection
   );

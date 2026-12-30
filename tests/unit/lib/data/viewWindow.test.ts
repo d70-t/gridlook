@@ -50,6 +50,11 @@ it("splits a window over the seam of a global axis, west part first", () => {
   expect(shifted.lon).toEqual([{ start: 174, end: 186 }]);
 });
 
+it("loads the full longitude range for a descending global axis", () => {
+  const window = regularWindow(lats, lons.slice().reverse(), box)!;
+  expect(window.lon).toEqual([{ start: 0, end: lons.length }]);
+});
+
 it("takes every longitude when the view holds them all", () => {
   const polar = {
     latMin: 80,

@@ -1,6 +1,9 @@
 import * as zarr from "zarrita";
 
-import type { TDimensionRange } from "@/lib/types/GlobeTypes.ts";
+import type {
+  TDimensionRange,
+  TDimensionSelection,
+} from "@/lib/types/GlobeTypes.ts";
 
 /** Swap the last two axes of a C-ordered array, e.g. (lon, lat) to (lat, lon). */
 export function transposeLastTwoDimensions(
@@ -172,7 +175,7 @@ function calculateIndices(
   oldSliderValues: (number | null)[],
   oldDimRanges: TDimensionRange[] | undefined
 ) {
-  const indices: (number | null | zarr.Slice)[] = [];
+  const indices: TDimensionSelection = [];
   for (let i = 0; i < dimensionRanges.length; i++) {
     const dimension = dimensionRanges[i];
     const sliderValue = oldSliderValues[i];
@@ -209,7 +212,7 @@ export function buildDimensionRangesAndIndices(
     presetMaxBounds,
     indicesToIgnore
   );
-  let indices: (number | null | zarr.Slice)[] = [];
+  let indices: TDimensionSelection = [];
   if (
     oldSliderValues === null ||
     // just a security measure, we should not reach this case

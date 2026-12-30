@@ -1,10 +1,10 @@
 /* eslint-disable camelcase -- Zarr metadata uses snake_case keys. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { EARTH_RADIUS_METERS } from "@/lib/camera/cameraSettings.ts";
 import { coarsestLevelOf, hasLevels } from "@/lib/data/levels.ts";
 import { indexFromIndex, indexFromZarr } from "@/lib/data/sourceIndexing.ts";
 import type { TDataSource } from "@/lib/types/GlobeTypes.ts";
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
 
 const REPO = "https://example.test/repo.icechunk";
 

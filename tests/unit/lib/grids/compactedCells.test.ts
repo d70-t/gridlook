@@ -4,8 +4,12 @@ import {
   createCompactedCells,
   createRangeCells,
   decodeZuniq,
-  encodeZuniq,
 } from "@/lib/grids/compactedCells.ts";
+
+/** The `zuniq` id of a nested cell; the inverse of `decodeZuniq`. */
+function encodeZuniq(level: number, ipix: bigint) {
+  return ((ipix << 1n) | 1n) << BigInt(2 * (29 - level));
+}
 
 // zuniq ids of the level-7 cells 10974 and 10975, as written by healpix-geo
 const Z10974 = 386130891488886784n;

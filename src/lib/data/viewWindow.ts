@@ -1,4 +1,6 @@
 import type { TViewFootprint } from "@/lib/projection/viewFootprint.ts";
+import { isGlobalLongitudeAxis, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 /** Indices `[start, end)` of a coordinate axis. */
 export type TAxisRange = { start: number; end: number };
@@ -94,8 +96,9 @@ export function shrink(
     centre !== undefined && centre >= range.start && centre < range.end
       ? centre + 0.5
       : (range.start + range.end) / 2;
-  const start = Math.min(
-    Math.max(Math.floor(middle - length / 2), range.start),
+  const start = clamp(
+    Math.floor(middle - length / 2),
+    range.start,
     range.end - length
   );
   return { start, end: start + length };
@@ -125,13 +128,6 @@ function shrinkColumns(lon: TAxisRange[], factor: number): TAxisRange[] {
   return ranges;
 }
 
-/** Whether an ascending longitude axis closes on itself around the globe. */
-function isGlobalLongitudeAxis(lons: TAxis) {
-  return lons.length > 1 && lons[0] < lons[lons.length - 1]
-    ? lons[lons.length - 1] - lons[0] + axisStep(lons) > 359.5
-    : false;
-}
-
 /**
  * Longitude ranges covering the arc `[west, west + span]`. A global axis is
  * periodic: an arc over its seam gives two ranges. A regional axis gives the
@@ -149,7 +145,7 @@ function longitudeRanges(
     return whole;
   }
   // The arc, shifted to start within one turn east of the axis' first cell.
-  const start = lons[0] + ((((west - lons[0]) % 360) + 360) % 360);
+  const start = normalizeLongitude(west, lons[0]);
   const ranges: TAxisRange[] = [];
   for (const shift of [0, -360]) {
     const range = axisRange(lons, start + shift, start + span + shift);
@@ -216,7 +212,7 @@ export function regularWindow(
   };
 }
 
-function contains(outer: TAxisRange, inner: TAxisRange) {
+export function containsAxisRange(outer: TAxisRange, inner: TAxisRange) {
   return outer.start <= inner.start && inner.end <= outer.end;
 }
 
@@ -226,10 +222,10 @@ function contains(outer: TAxisRange, inner: TAxisRange) {
  */
 export function windowCovers(loaded: TRegularWindow, needed: TRegularWindow) {
   return (
-    (loaded.lonStep === 1 || contains(needed.lon[0], loaded.lon[0])) &&
-    contains(loaded.lat, needed.lat) &&
+    (loaded.lonStep === 1 || containsAxisRange(needed.lon[0], loaded.lon[0])) &&
+    containsAxisRange(loaded.lat, needed.lat) &&
     needed.lon.every((range) =>
-      loaded.lon.some((candidate) => contains(candidate, range))
+      loaded.lon.some((candidate) => containsAxisRange(candidate, range))
     )
   );
 }

@@ -1,5 +1,4 @@
 import {
-  MathUtils,
   Quaternion,
   Raycaster,
   Sphere,
@@ -10,6 +9,10 @@ import {
 } from "three";
 
 import { getVisibleVerticalSpan } from "./cameraSettings.ts";
+
+import { degToRad, radToDeg } from "@/utils/angles.ts";
+import { geographicToUnitVector, normalizeLongitude } from "@/utils/earth.ts";
+import { clamp } from "@/utils/math.ts";
 
 /*
  * The globe camera is a rigid rotation about the globe's centre plus an
@@ -27,7 +30,6 @@ export type TGlobeView = {
   bearing: number;
 };
 
-const RADIANS = Math.PI / 180;
 const CENTRE = new Vector3();
 const GLOBE = new Sphere(CENTRE, 1);
 const raycaster = new Raycaster();
@@ -65,9 +67,9 @@ export function getGlobeView(camera: Camera): TGlobeView {
   const { north, east } = northAndEast(lat, lon);
   const bearing = Math.atan2(camera.up.dot(east), camera.up.dot(north));
   return {
-    lat: lat / RADIANS,
-    lon: lon / RADIANS,
-    bearing: (bearing / RADIANS + 360) % 360,
+    lat: radToDeg(lat),
+    lon: radToDeg(lon),
+    bearing: (radToDeg(bearing) + 360) % 360,
   };
 }
 
@@ -78,18 +80,14 @@ export function setGlobeView(
   distance = camera.position.length()
 ) {
   const { lat, lon, bearing } = { ...getGlobeView(camera), ...view };
-  const { north, east } = northAndEast(lat * RADIANS, lon * RADIANS);
-  camera.position
-    .set(
-      Math.cos(lat * RADIANS) * Math.cos(lon * RADIANS),
-      Math.cos(lat * RADIANS) * Math.sin(lon * RADIANS),
-      Math.sin(lat * RADIANS)
-    )
-    .multiplyScalar(distance);
+  const bearingRad = degToRad(bearing);
+  const { north, east } = northAndEast(degToRad(lat), degToRad(lon));
+  geographicToUnitVector(lat, lon, camera.position);
+  camera.position.multiplyScalar(distance);
   camera.up
     .copy(north)
-    .multiplyScalar(Math.cos(bearing * RADIANS))
-    .addScaledVector(east, Math.sin(bearing * RADIANS));
+    .multiplyScalar(Math.cos(bearingRad))
+    .addScaledVector(east, Math.sin(bearingRad));
   camera.lookAt(CENTRE);
 }
 
@@ -126,8 +124,8 @@ function turnGlobe(camera: Camera, turn: Quaternion) {
 function moveGlobeNorthUp(camera: Camera, north: number, east: number) {
   const { lat, lon } = getGlobeView(camera);
   setGlobeView(camera, {
-    lat: MathUtils.clamp(lat + north / RADIANS, -90, 90),
-    lon: lon + east / RADIANS,
+    lat: clamp(lat + radToDeg(north), -90, 90),
+    lon: lon + radToDeg(east),
     bearing: 0,
   });
 }
@@ -144,7 +142,7 @@ export function turnGlobeBy(
 ) {
   if (northLocked) {
     const { lon } = getGlobeView(camera);
-    const { east } = northAndEast(0, lon * RADIANS);
+    const { east } = northAndEast(0, degToRad(lon));
     moveGlobeNorthUp(camera, -turn.dot(east), turn.z);
     return;
   }
@@ -237,21 +235,21 @@ function holdGlobePointNorthUp(camera: Camera, point: Vector3, under: Vector3) {
     // a point at a pole is under the cursor at every longitude
     const lon =
       Math.hypot(point.x, point.y) > 1e-9
-        ? (Math.atan2(point.y, point.x) -
-            Math.atan2(q.x, q.z * Math.cos(lat) - q.y * Math.sin(lat))) /
-          RADIANS
+        ? radToDeg(
+            Math.atan2(point.y, point.x) -
+              Math.atan2(q.x, q.z * Math.cos(lat) - q.y * Math.sin(lat))
+          )
         : from.lon;
     // no less than the turn of the camera, and beyond a pole there is none
     const needed =
       Math.abs(lat) > Math.PI / 2
         ? Infinity
-        : Math.abs(lat - from.lat * RADIANS) +
-          Math.abs(MathUtils.euclideanModulo(lon - from.lon + 180, 360) - 180) *
-            RADIANS;
+        : Math.abs(lat - degToRad(from.lat)) +
+          degToRad(Math.abs(normalizeLongitude(lon - from.lon)));
     if (needed <= turn) {
       turn = needed;
       held = true;
-      setGlobeView(camera, { lat: lat / RADIANS, lon, bearing: 0 });
+      setGlobeView(camera, { lat: radToDeg(lat), lon, bearing: 0 });
     }
   }
   return held;
@@ -349,7 +347,7 @@ export function followGlobe(
     const to = getGlobeView(target);
     // the shorter way round
     const angle = (a: number, b: number) =>
-      a + (MathUtils.euclideanModulo(b - a + 180, 360) - 180) * share;
+      a + normalizeLongitude(b - a) * share;
     // the target is north up; the camera turns so too, just after the lock
     setGlobeView(camera, {
       lat: from.lat + (to.lat - from.lat) * share,

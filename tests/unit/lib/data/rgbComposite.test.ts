@@ -30,7 +30,7 @@ describe("getRgbDimensionOptions", () => {
         { name: "level", startPos: 0, minBound: 0, maxBound: 1 },
         null,
       ],
-      [{}, { current: "B04", values: ["B04", "B03", "B02"], attrs: {} }, {}, {}]
+      [{}, { values: ["B04", "B03", "B02"], attrs: {} }, {}, {}]
     );
     expect(options).toEqual([
       { name: "band", index: 1, labels: ["B04", "B03", "B02"] },
@@ -56,7 +56,7 @@ describe("getRgbDimensionOptions", () => {
           maxBound: RGB_MAX_DIMENSION_LENGTH - 1,
         },
       ],
-      [{}, { current: 0, values: [0, 1, 2, 3], attrs: { axis: "T" } }, {}, {}]
+      [{}, { values: [0, 1, 2, 3], attrs: { axis: "T" } }, {}, {}]
     );
     expect(options.map((option) => option.name)).toEqual(["band"]);
   });

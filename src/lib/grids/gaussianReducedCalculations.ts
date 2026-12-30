@@ -1,4 +1,6 @@
-import { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import type { ProjectionHelper } from "@/lib/projection/projectionUtils.ts";
+import { nearestIndex } from "@/utils/array.ts";
+import { normalizeLongitude } from "@/utils/earth.ts";
 
 // One entry per latitude row, sorted north to south.
 export type TGaussianReducedGrid = {
@@ -23,7 +25,7 @@ function assertEvenlySpacedRow(
 ) {
   const spacing = 360 / count;
   for (let k = 1; k < count; k++) {
-    const error = ProjectionHelper.normalizeLongitude(
+    const error = normalizeLongitude(
       longitudes[offset + k] - longitudes[offset] - k * spacing
     );
     if (Math.abs(error) > spacing / 4) {
@@ -78,32 +80,16 @@ function findGaussianReducedPoint(
   lon: number
 ) {
   const { rowLatitudes } = grid;
-  let low = 0;
-  let high = rowLatitudes.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (rowLatitudes[mid] > lat) {
-      low = mid + 1;
-    } else {
-      high = mid;
-    }
-  }
-  const row =
-    low === rowLatitudes.length ||
-    (low > 0 && rowLatitudes[low - 1] - lat < lat - rowLatitudes[low])
-      ? low - 1
-      : low;
+  const row = nearestIndex(rowLatitudes, lat);
   const count = grid.rowPointCounts[row];
   const spacing = 360 / count;
   const firstLongitude = grid.rowFirstLongitudes[row];
-  const column =
-    Math.floor(
-      ((((lon - firstLongitude + spacing / 2) % 360) + 360) % 360) / spacing
-    ) % count;
+  const offset = normalizeLongitude(lon - firstLongitude + spacing / 2, 0);
+  const column = Math.floor(offset / spacing) % count;
   return {
     index: grid.rowOffsets[row] + column,
     lat: rowLatitudes[row],
-    lon: ProjectionHelper.normalizeLongitude(firstLongitude + column * spacing),
+    lon: normalizeLongitude(firstLongitude + column * spacing),
   };
 }
 

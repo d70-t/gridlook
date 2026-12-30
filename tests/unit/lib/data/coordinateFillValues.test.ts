@@ -119,8 +119,6 @@ it("triangulates the cells that have a position", () => {
   const grid = buildIrregularDelaunayGrid(
     latitudes,
     longitudes,
-    [latitudes.length],
-    [longitudes.length],
     latitudes.length
   );
 

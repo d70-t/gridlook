@@ -85,13 +85,19 @@ vi.mock("@/ui/grids/composables/useGridScene.ts", async () => {
   };
 });
 vi.mock("@/ui/grids/composables/useGridOverlays.ts", () => ({
-  getLayerRenderOrder: () => 0,
   useGridOverlays: () => ({
     updateTextureLayers: vi.fn(),
   }),
 }));
 vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
   ZarrDataManager: {
+    getVariableInfoByDatasetSources: async (sources: TLevelSources) => {
+      const { x, y, lat } = axes[level(sources).grid.dataset];
+      return {
+        shape: [3, y.length, x.length],
+        attrs: lat ? { coordinates: "lat lon" } : {},
+      };
+    },
     getDimensionNames: async () => ["time", "y", "x"],
     resolveVariablePath: (_variable: string, dimension: string) => dimension,
     getVariableInfo: async (source: TSource, name: string) => {
@@ -120,17 +126,6 @@ vi.mock("@/lib/data/ZarrDataManager.ts", () => ({
     getCRSInfo: async () => ({ attrs: { crs_wkt: CRS } }), // eslint-disable-line camelcase
     getDatasetSource: (sources: TLevelSources, variable: string) =>
       level(sources).datasources[variable],
-  },
-}));
-vi.mock("@/lib/data/variableData.ts", () => ({
-  getVariableDatasource: (sources: TLevelSources, variable: string) =>
-    level(sources).datasources[variable],
-  fetchDataVariable: async (_variable: string, sources: TLevelSources) => {
-    const { x, y, lat } = axes[level(sources).grid.dataset];
-    return {
-      shape: [3, y.length, x.length],
-      attrs: lat ? { coordinates: "lat lon" } : {},
-    };
   },
 }));
 vi.mock("@/lib/data/dimensionData.ts", () => ({
@@ -402,6 +397,7 @@ it("meshes lat/lon that move over time at the selected step", async () => {
 
   store.dimSlidersValues = [2, null, null];
   await wait(60);
+  expect(fetched("moving").at(-1)?.selection).toEqual([2, null, null]);
   expect(meshes()).toHaveLength(1);
   expect(meshes()).not.toContain(first);
   expect(northernmost()).toBeGreaterThan(20);

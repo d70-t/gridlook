@@ -63,16 +63,12 @@ function estimateIrregularAverageSpacing(
 export function buildIrregularGridData(
   latitudes: Float32Array,
   longitudes: Float32Array,
-  latitudeShape: number[],
-  longitudeShape: number[],
   data: Float32Array,
   projection: ProjectionHelper
 ): TIrregularGridData {
   const coordinates = reconcileCoordinateArrays(
     latitudes,
     longitudes,
-    latitudeShape,
-    longitudeShape,
     data.length
   );
   const positions = new Float32Array(data.length * 3);

@@ -232,3 +232,81 @@ input[type="range"]:focus-visible {
   background: rgba(17, 24, 39, 0.85);
   color: #f8fafc;
 }
+
+.histogram-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  font-family: ui-monospace, "SF Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--bulma-text, #363636);
+  white-space: nowrap;
+  pointer-events: none;
+  line-height: 1;
+}
+
+.layer-opacity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.layer-opacity {
+  width: 100%;
+}
+
+.layer-opacity-value {
+  min-width: 2.5rem;
+  justify-content: center;
+}
+
+.colormap-select,
+.add-layer-select {
+  width: 100%;
+  font-size: 1rem;
+  font-family: inherit;
+  --vs-padding-y: 0;
+  --vs-padding-x: 0.625em;
+  --vs-border: 1px solid var(--bulma-border, #dbdbdb);
+  --vs-border-radius: 4px;
+  --vs-background-color: var(--bulma-scheme-main, #fff);
+  --vs-text-color: var(--bulma-text, #363636);
+  --vs-outline-color: rgb(66, 88, 255);
+  --vs-outline-width: 3px;
+  --vs-trailing-icon-color: var(--bulma-link);
+}
+
+:is(.colormap-select, .add-layer-select)
+  [data-select-trigger][aria-expanded="true"],
+:is(.colormap-select, .add-layer-select) [data-select-trigger]:focus-visible {
+  box-shadow: rgba(66, 88, 255, 0.25) 0 0 0 3px;
+}
+
+:is(.colormap-select, .add-layer-select) [data-select-value] {
+  line-height: 1;
+  height: 100%;
+}
+
+.cm-option,
+.add-layer-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+}
+
+[data-select-popover] {
+  --vs-border: 1px solid var(--bulma-border, #dbdbdb);
+  --vs-border-radius: 4px;
+  --vs-text-color: var(--bulma-text, #363636);
+  --vs-menu-background-color: var(--bulma-scheme-main, #fff);
+  --vs-menu-z-index: 1000;
+  --vs-option-hover-background-color: var(--bulma-scheme-main-bis, #fafafa);
+  --vs-option-focused-background-color: var(--bulma-scheme-main-ter, #f5f5f5);
+  --vs-option-selected-background-color: var(--bulma-info-soft, #eef6fc);
+}

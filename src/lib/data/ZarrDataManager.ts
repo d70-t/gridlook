@@ -22,10 +22,12 @@ import {
   ZARR_FORMAT,
   type TDataSource,
   type TDatasetSource,
+  type TDimensionSelection,
   type TSources,
   type TZarrFormat,
   type TZarrDggsMetadata,
 } from "@/lib/types/GlobeTypes.ts";
+import { getVariableGroup } from "@/utils/variableName.ts";
 
 type TNetCDFNode = {
   readonly format: typeof ZARR_FORMAT.NETCDF;
@@ -295,7 +297,7 @@ export class ZarrDataManager {
   static async getVariableData(
     datasource: TDatasetSource,
     variable: string,
-    selection?: (number | null | zarr.Slice)[]
+    selection?: TDimensionSelection
   ) {
     const array = await this.getVariableInfo(datasource, variable);
     return await this.getVariableDataFromArray(array, selection);
@@ -303,7 +305,7 @@ export class ZarrDataManager {
 
   static getVariableDataFromArray(
     array: zarr.Array<zarr.DataType, zarr.AsyncReadable>,
-    selection?: (number | null | zarr.Slice)[],
+    selection?: TDimensionSelection,
     options?: zarr.GetOptions
   ) {
     if (this.isNetCDFNode(array)) {
@@ -430,7 +432,7 @@ export class ZarrDataManager {
       return "/";
     }
 
-    return variable.split("/").slice(0, -1).join("/");
+    return getVariableGroup(variable);
   }
 
   static resolveVariablePath(
@@ -440,7 +442,7 @@ export class ZarrDataManager {
     if (variable.includes("/") || !contextVariable.includes("/")) {
       return variable;
     }
-    const groupPath = contextVariable.split("/").slice(0, -1).join("/");
+    const groupPath = getVariableGroup(contextVariable);
     return `${groupPath}/${variable}`;
   }
 

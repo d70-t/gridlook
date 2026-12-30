@@ -1,4 +1,3 @@
-import type { Dayjs } from "dayjs";
 import type { IndexingScheme, EllipsoidInput } from "healpix-geo";
 import * as zarr from "zarrita";
 
@@ -19,6 +18,10 @@ type EmptyObj = Record<PropertyKey, never>;
 
 export type TBounds = EmptyObj | { low: number; high: number };
 
+export type TDataVar = zarr.Array<zarr.DataType, zarr.AsyncReadable>;
+
+export type TDimensionSelection = (number | null | zarr.Slice)[];
+
 export type TDimensionRange = {
   name: string;
   startPos: number;
@@ -26,15 +29,14 @@ export type TDimensionRange = {
   maxBound: number;
 } | null;
 
-export type TDimInfo =
-  | EmptyObj
-  | {
-      current: Dayjs | number | bigint | string;
-      values: ArrayLike<number | bigint | string>;
-      units?: string;
-      attrs: zarr.Attributes;
-      longName?: string;
-    };
+export type TCoordinateInfo = {
+  values: ArrayLike<number | bigint | string>;
+  attrs: zarr.Attributes;
+  units?: string;
+  longName?: string;
+};
+
+export type TDimInfo = EmptyObj | TCoordinateInfo;
 
 export type TVarInfo = {
   dimInfo: TDimInfo[];

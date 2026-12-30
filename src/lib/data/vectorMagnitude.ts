@@ -1,5 +1,7 @@
 import type * as zarr from "zarrita";
 
+import { finiteBounds } from "@/utils/array.ts";
+
 export type TVectorMagnitudeInfo = {
   standardName?: string;
   longName: string;
@@ -117,19 +119,8 @@ export function calculateVectorMagnitude(
 }
 
 export function getVectorMagnitudeBounds(data: Float32Array) {
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (const value of data) {
-    if (!Number.isFinite(value)) {
-      continue;
-    }
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-  }
-  return {
-    min: min === Number.POSITIVE_INFINITY ? NaN : min,
-    max: max === Number.NEGATIVE_INFINITY ? NaN : max,
-  };
+  const bounds = finiteBounds(data);
+  return bounds.min === Infinity ? { min: NaN, max: NaN } : bounds;
 }
 
 export function createVectorMagnitudeData(

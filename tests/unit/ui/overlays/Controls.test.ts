@@ -7,6 +7,8 @@ import type { TModelInfo } from "@/lib/types/GlobeTypes.ts";
 vi.mock("vue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("vue")>()),
   onBeforeMount: vi.fn(),
+  onBeforeUnmount: vi.fn(),
+  onUnmounted: vi.fn(),
   useSSRContext: () => ({}),
 }));
 vi.stubGlobal("localStorage", { getItem: () => null });
@@ -15,7 +17,7 @@ const { createPinia, setActivePinia } = await import("pinia");
 const { useGlobeControlStore } = await import("@/store/store.ts");
 const { useUrlParameterStore } = await import("@/store/paramStore.ts");
 const { default: Controls } = await import("@/ui/overlays/Controls.vue");
-const { showVectorMagnitudeScalarInfo } =
+const { createVectorMagnitudeVarInfo } =
   await import("@/ui/grids/composables/vectorMagnitudeScalar.ts");
 
 beforeEach(() => setActivePinia(createPinia()));
@@ -57,6 +59,20 @@ function setupControls(varname = "rlds", levels?: TModelInfo["levels"]) {
   return { store, scope };
 }
 
+it("preserves omitted URL settings and clamps invalid projection coordinates", () => {
+  const store = useGlobeControlStore();
+  const originalMode = store.projectionMode;
+  store.projectionCenter = { lat: 10, lon: 20 };
+  store.applyProjectionParams({ paramProjection: "unknown" });
+  expect(store.projectionMode).toBe(originalMode);
+  expect(store.projectionCenter).toEqual({ lat: 10, lon: 20 });
+
+  store.applyProjectionParams({ paramLat: "invalid", paramLon: "200" });
+  expect(store.projectionCenter).toEqual({ lat: 0, lon: 180 });
+  store.applyProjectionParams({ paramLat: "-100" });
+  expect(store.projectionCenter).toEqual({ lat: -90, lon: 0 });
+});
+
 it("uses magnitude bounds and restores the scalar's custom bounds", async () => {
   const { store, scope } = setupControls();
   try {
@@ -72,7 +88,9 @@ it("uses magnitude bounds and restores the scalar's custom bounds", async () => 
     };
     store.setStreamlineMagnitudeInfo(magnitude, true);
     store.setStreamlineMagnitudeDisplayed(true);
-    showVectorMagnitudeScalarInfo(store, magnitude);
+    // what the scalar field cache does when it shows the magnitude
+    store.varnameDisplay = "vector_magnitude";
+    store.varinfo = createVectorMagnitudeVarInfo(store.varinfo, magnitude);
     await nextTick();
     expect(store.selection).toEqual({ low: 0.016, high: 30.074 });
 
@@ -101,5 +119,56 @@ it("keeps the bounds when a level switch renames the variable", async () => {
     expect([store.userBoundsLow, store.userBoundsHigh]).toEqual([10, 20]);
   } finally {
     scope.stop();
+  }
+});
+
+it("keeps incomplete dimension edits out of the data selection", async () => {
+  const { default: DimensionControl } =
+    await import("@/ui/overlays/controls/DimensionControl.vue");
+  const store = useGlobeControlStore();
+  store.dimSlidersValues = [7];
+  store.setStreamlineLevelInfo({
+    dimensionName: "level",
+    values: [1000, 850, 700],
+  });
+  store.setStreamlineMagnitudeDisplayed(true);
+  store.setStreamlineLevelIndex(1);
+  store.varinfo = {
+    attrs: {},
+    bounds: { low: 0, high: 1 },
+    dimInfo: [],
+    dimRanges: [{ name: "time", minBound: 0, maxBound: 8759, startPos: 0 }],
+  };
+  const scope = effectScope();
+  vi.useFakeTimers();
+  try {
+    const { localSliders, localDisplayedMagnitudeLevel } = scope.run(() =>
+      DimensionControl.setup!(
+        {},
+        { expose: vi.fn(), attrs: {}, slots: {}, emit: vi.fn() }
+      )
+    ) as unknown as {
+      localSliders: { value: (number | "")[] };
+      localDisplayedMagnitudeLevel: { value: number | "" };
+    };
+    localSliders.value[0] = 12;
+    localDisplayedMagnitudeLevel.value = 2;
+    await nextTick();
+    for (const invalid of ["", -1, 2.5, 8760] as const) {
+      localSliders.value[0] = invalid;
+      localDisplayedMagnitudeLevel.value = invalid;
+      await vi.advanceTimersByTimeAsync(600);
+      expect(store.dimSlidersValues).toEqual([7]);
+      expect(store.streamlineLevelIndex).toBe(1);
+    }
+
+    localSliders.value[0] = 0;
+    localDisplayedMagnitudeLevel.value = 0;
+    await vi.advanceTimersByTimeAsync(600);
+    expect(store.dimSlidersValues).toEqual([0]);
+    expect(store.streamlineLevelIndex).toBe(0);
+  } finally {
+    scope.stop();
+    vi.useRealTimers();
   }
 });

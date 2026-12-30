@@ -1,5 +1,8 @@
 import proj4 from "proj4";
 
+import { radToDeg } from "@/utils/angles.ts";
+import { clamp } from "@/utils/math.ts";
+
 /**
  * Inverse projection (x/y in the CRS to lon/lat on WGS84) over typed arrays.
  *
@@ -18,7 +21,6 @@ import proj4 from "proj4";
 const WGS84 = "EPSG:4326";
 const HALF_PI = Math.PI / 2;
 const TWO_PI = 2 * Math.PI;
-const R2D = 180 / Math.PI;
 // proj4's constants: its EPSLN for the pole test and SPI for adjust_lon.
 const EPSLN = 1.0e-10;
 const SPI = 3.14159265359;
@@ -185,7 +187,7 @@ function tabulate(
   const perStep = 1 / step;
   return (value: number) => {
     const position = value * perStep;
-    const k = Math.min(Math.max(Math.floor(position), 1), intervals);
+    const k = clamp(Math.floor(position), 1, intervals);
     const u = position - k;
     const before = u + 1;
     const after = u - 1;
@@ -227,17 +229,16 @@ function createPolarStereographicKernel(p: TProjParams): TKernelFactory {
       const y = yValue * toMeter - y0;
       const rh = Math.sqrt(x * x + y * y);
       if (rh <= EPSLN) {
-        out[0] = long0 * R2D;
-        out[1] = lat0 * R2D;
+        out[0] = radToDeg(long0);
+        out[1] = radToDeg(lat0);
         return;
       }
       const latitude =
         rh <= tableRadius ? tabulatedLatitude(rh) : latitudeOfRadius(rh);
-      out[1] = con * latitude * R2D;
-      out[0] =
-        con *
-        adjustLon(con * long0 + Math.atan2(con * x, -con * y), over) *
-        R2D;
+      out[1] = radToDeg(con * latitude);
+      out[0] = radToDeg(
+        con * adjustLon(con * long0 + Math.atan2(con * x, -con * y), over)
+      );
     };
   };
 }
@@ -252,14 +253,17 @@ function createPolarStereographicSphereKernel(p: TProjParams): TPointKernel {
     const y = yIn * toMeter - y0;
     const rh = Math.sqrt(x * x + y * y);
     if (rh <= EPSLN) {
-      out[0] = long0 * R2D;
-      out[1] = lat0 * R2D;
+      out[0] = radToDeg(long0);
+      out[1] = radToDeg(lat0);
       return;
     }
     const c = 2 * Math.atan(rh * scale);
-    out[1] =
-      Math.asin(Math.cos(c) * sinlat0 + (y * Math.sin(c) * coslat0) / rh) * R2D;
-    out[0] = adjustLon(long0 + Math.atan2(x, lat0 > 0 ? -y : y), over) * R2D;
+    out[1] = radToDeg(
+      Math.asin(Math.cos(c) * sinlat0 + (y * Math.sin(c) * coslat0) / rh)
+    );
+    out[0] = radToDeg(
+      adjustLon(long0 + Math.atan2(x, lat0 > 0 ? -y : y), over)
+    );
   };
 }
 
@@ -278,9 +282,9 @@ function createLambertConformalConicKernel(p: TProjParams): TPointKernel {
     const theta = rh1 === 0 ? 0 : Math.atan2(sign * x, sign * y);
     out[1] =
       rh1 !== 0 || ns > 0
-        ? latitudeFromTs(Math.pow(rh1 * radiusScale, exponent)) * R2D
+        ? radToDeg(latitudeFromTs(Math.pow(rh1 * radiusScale, exponent)))
         : -90;
-    out[0] = adjustLon(theta / ns + long0, over) * R2D;
+    out[0] = radToDeg(adjustLon(theta / ns + long0, over));
   };
 }
 

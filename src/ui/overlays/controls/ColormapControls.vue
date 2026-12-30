@@ -310,36 +310,7 @@ function handleAutoContrast() {
 }
 
 .colormap-select {
-  width: 100%;
-  font-size: 1rem;
-  font-family: inherit;
   --vs-min-height: 2.5em;
-  --vs-padding-y: 0;
-  --vs-padding-x: 0.625em;
-  --vs-border: 1px solid var(--bulma-border, #dbdbdb);
-  --vs-border-radius: 4px;
-  --vs-background-color: var(--bulma-scheme-main, #fff);
-  --vs-text-color: var(--bulma-text, #363636);
-  --vs-outline-color: rgb(66, 88, 255);
-  --vs-outline-width: 3px;
-  --vs-trailing-icon-color: var(--bulma-link);
-}
-
-:deep([data-select-trigger][aria-expanded="true"]),
-:deep([data-select-trigger]:focus-visible) {
-  box-shadow: rgba(66, 88, 255, 0.25) 0 0 0 3px;
-}
-
-:deep([data-select-value]) {
-  line-height: 1;
-  height: 100%;
-}
-
-.cm-option {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  min-width: 0;
 }
 
 .cm-swatch {
@@ -354,16 +325,5 @@ function handleAutoContrast() {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-:global([data-select-popover]) {
-  --vs-border: 1px solid var(--bulma-border, #dbdbdb);
-  --vs-border-radius: 4px;
-  --vs-text-color: var(--bulma-text, #363636);
-  --vs-menu-background-color: var(--bulma-scheme-main, #fff);
-  --vs-menu-z-index: 1000;
-  --vs-option-hover-background-color: var(--bulma-scheme-main-bis, #fafafa);
-  --vs-option-focused-background-color: var(--bulma-scheme-main-ter, #f5f5f5);
-  --vs-option-selected-background-color: var(--bulma-info-soft, #eef6fc);
 }
 </style>

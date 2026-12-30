@@ -179,15 +179,11 @@ function shouldFlipTriangle(
 export function buildIrregularDelaunayGrid(
   latitudes: Float32Array,
   longitudes: Float32Array,
-  latitudeShape: number[],
-  longitudeShape: number[],
   dataLength: number
 ): TIrregularDelaunayGrid {
   const coordinates = reconcileCoordinateArrays(
     latitudes,
     longitudes,
-    latitudeShape,
-    longitudeShape,
     dataLength
   );
   const positions = new Float32Array(dataLength * 3);

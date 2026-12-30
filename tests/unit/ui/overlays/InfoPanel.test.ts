@@ -31,6 +31,8 @@ const { useGlobeControlStore } = await import("@/store/store.ts");
 const { useScalarFieldCache } =
   await import("@/ui/grids/composables/useScalarFieldCache.ts");
 const { ZarrDataManager } = await import("@/lib/data/ZarrDataManager.ts");
+const { default: SpatialCoverageSection } =
+  await import("@/ui/overlays/infoPanel/SpatialCoverageSection.vue");
 const { default: InfoPanel } = await import("@/ui/overlays/InfoPanel.vue");
 
 beforeEach(() => {
@@ -253,4 +255,25 @@ it("shows a single-level dataset without level groups", async () => {
   expect(html).not.toContain("cells");
   expect(html).toMatch(/aria-label="Visualize temperature"(?![^>]*disabled)/);
   expect(html).toMatch(/aria-label="Visualize u"(?![^>]*disabled)/);
+});
+
+it("renders latitude samples without requiring a longitude axis", async () => {
+  const html = await renderToString(
+    createSSRApp(SpatialCoverageSection, {
+      latitude: {
+        dimensions: [{ name: "lat", size: 2 }],
+        length: 2,
+        min: -5,
+        max: 10,
+        first10: [-5, 10],
+        last10: [-5, 10],
+      },
+      longitude: null,
+    })
+  );
+  expect(html).toContain("Latitude");
+  expect(html).not.toContain("Longitude");
+  expect(html).toContain("min -5.000000");
+  expect(html).toContain("max 10.000000");
+  expect(html.match(/is-info/g)).toHaveLength(4);
 });

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { EARTH_RADIUS_METERS } from "@/utils/earth.ts";
+
 vi.stubGlobal("localStorage", {
   getItem: () => null,
   setItem: () => undefined,
@@ -14,7 +16,6 @@ const { STORE_PARAM_MAPPING, useUrlParameterStore } =
 const {
   altitudeToCameraDistance,
   cameraDistanceToAltitude,
-  EARTH_RADIUS_METERS,
   useGridCameraState,
 } = await import("@/ui/grids/composables/useGridCameraState.ts");
 const { URL_PARAMETERS } = await import("@/utils/urlParams.ts");
